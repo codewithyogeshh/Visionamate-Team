@@ -16,7 +16,8 @@ android {
 
     defaultConfig {
         applicationId = "com.visionmate.visionmate"
-        minSdk = flutter.minSdkVersion
+        // flutter_secure_storage needs API 23 or higher.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName

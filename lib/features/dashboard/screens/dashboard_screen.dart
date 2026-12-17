@@ -342,7 +342,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
 
-                // Greeting Section (Personalized Hello Yogeshh 👋)
+                // Greeting Section (Neutral greeting for every user)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),

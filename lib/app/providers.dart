@@ -8,6 +8,7 @@ import '../core/audio/cloud_tts_service.dart';
 import '../core/audio/voice_persona_service.dart';
 import '../core/speech/speech_service.dart';
 import '../core/speech/wake_word_service.dart';
+import '../core/speech/contact_call_service.dart';
 import '../core/haptics/haptic_service.dart';
 import '../core/haptics/haptic_patterns.dart';
 import '../core/coordinator/unified_voice_controller.dart';
@@ -109,6 +110,11 @@ final safetyAlertManagerProvider = Provider<SafetyAlertManager>((ref) {
 final geminiVisionServiceProvider = Provider<GeminiVisionService>((ref) {
   final prefs = ref.watch(preferencesServiceProvider);
   return GeminiVisionService(preferencesService: prefs);
+});
+
+// Contact Call Service (voice command to call a person from contacts)
+final contactCallServiceProvider = Provider<ContactCallService>((ref) {
+  return ContactCallService();
 });
 
 // Emergency Service (Real phone calls, SMS, location sharing)
@@ -266,6 +272,7 @@ final unifiedVoiceControllerProvider = Provider<UnifiedVoiceController>((ref) {
     speechService: speech,
     hapticService: haptics,
     aiVoiceService: aiVoice,
+    languageProvider: () => ref.read(preferencesServiceProvider).language,
   );
 
   ref.onDispose(() => controller.dispose());

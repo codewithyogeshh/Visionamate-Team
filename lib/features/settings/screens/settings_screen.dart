@@ -387,10 +387,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             haptics.trigger(HapticPattern.actionSuccess);
             setState(() {});
             final sample = persona == 'clear_male'
-                ? 'Hello Yogeshh! Natural male voice persona activated. I am ready to assist.'
+                ? 'Hello! Natural male voice persona activated. I am ready to assist.'
                 : (persona == 'auto_enhanced'
-                    ? 'Hello Yogeshh! Enhanced neural voice activated.'
-                    : 'Hello Yogeshh! Natural warm voice persona activated. VisionMate is ready.');
+                    ? 'Hello! Enhanced neural voice activated.'
+                    : 'Hello! Natural warm voice persona activated. VisionMate is ready.');
             await voice.speak(sample);
           },
         ),
@@ -1231,7 +1231,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onTap: () {
                 haptics.trigger(HapticPattern.buttonTap);
                 voice.speak(
-                  'Hello Yogeshh! VisionMate is ready with clear, natural voice guidance.',
+                  'Hello! VisionMate is ready with clear, natural voice guidance.',
                 );
               },
             ),
@@ -1271,9 +1271,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               icon: Icons.vibration_rounded,
               title: s.haptics,
               value: prefs.hapticsEnabled,
-              onChanged: (val) {
-                prefs.setHapticsEnabled(val);
+              onChanged: (val) async {
+                // Apply the setting to the live haptic service now, so the
+                // change works without an app restart.
                 haptics.isEnabled = val;
+                await prefs.setHapticsEnabled(val);
+                // Rebuild so the Switch shows the new value immediately.
+                if (!mounted) return;
+                setState(() {});
                 if (val) {
                   haptics.trigger(HapticPattern.actionSuccess);
                   voice.speak('Haptic feedback vibrations turned on.');

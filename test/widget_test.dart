@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Dashboard Screen
-    expect(find.text('Hello Yogeshh 👋'), findsOneWidget);
+    expect(find.text('Hello 👋'), findsOneWidget);
     expect(find.text('How can I help you today?'), findsOneWidget);
 
     // Verify Hero Voice Assistant Button
@@ -84,7 +84,7 @@ void main() {
 
     expect(mockHaptics.triggeredPatterns, contains(HapticPattern.lightTap));
     expect(
-      mockTts.spokenHistory.any((msg) => msg.contains('Voice Assistant') || msg.contains('Hello Yogeshh')),
+      mockTts.spokenHistory.any((msg) => msg.contains('Voice Assistant') || msg.contains('Hello')),
       isTrue,
     );
   });

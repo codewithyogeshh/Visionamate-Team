@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
@@ -26,8 +27,16 @@ class GeminiVisionService {
   final Dio _dio;
   final PreferencesService preferencesService;
 
-  /// Request cache to avoid redundant API calls for identical images
-  final Map<String, String> _requestCache = {};
+  /// Request cache to avoid redundant API calls for identical images.
+  /// Each entry keeps its result and the time it was stored, so old answers
+  /// are removed and the user never hears a stale description.
+  final Map<String, _RequestCacheEntry> _requestCache = {};
+
+  /// How long a cached answer stays valid.
+  static const Duration _cacheTtl = Duration(minutes: 5);
+
+  /// Maximum number of cached answers kept in memory.
+  static const int _maxCacheEntries = 50;
 
   /// Real, active Gemini model IDs supported for this project.
   /// Order matters — ultra-fast multimodal first for instant responsiveness.
@@ -99,21 +108,58 @@ class GeminiVisionService {
   }
 
 
-  /// Generate a cache key from image bytes and prompt
-  String _cacheKey(Uint8List imageBytes, String prompt) {
-    final hash = _simpleHash(imageBytes);
-    return '$hash:${prompt.hashCode}';
+  /// Generate a cache key from the full image bytes and every input that
+  /// changes the answer, using SHA-256 so two different images never share a key.
+  String _cacheKey(
+    Uint8List imageBytes,
+    String prompt, {
+    String? systemInstruction,
+    int? maxTokens,
+  }) {
+    final imageHash = sha256.convert(imageBytes);
+    final promptHash = sha256.convert(utf8.encode(prompt));
+    final instructionHash =
+        sha256.convert(utf8.encode(systemInstruction ?? ''));
+    return '$imageHash:$promptHash:$instructionHash:${maxTokens ?? 0}';
   }
 
-  /// High-speed sampled hash for cache key generation
-  int _simpleHash(Uint8List bytes) {
-    int hash = 0;
-    final step = (bytes.length / 128).clamp(1, 64).toInt();
-    for (int i = 0; i < bytes.length; i += step) {
-      hash = ((hash << 5) - hash) + bytes[i];
-      hash = hash & 0x7FFFFFFF;
+  /// Remove cache entries that are older than the time limit.
+  void _purgeExpiredCacheEntries(DateTime now) {
+    _requestCache.removeWhere(
+      (_, entry) => now.difference(entry.storedAt) > _cacheTtl,
+    );
+  }
+
+  /// Returns a cached answer only when it exists and is still fresh.
+  String? _readCache(String key) {
+    final now = DateTime.now();
+    _purgeExpiredCacheEntries(now);
+    final entry = _requestCache[key];
+    if (entry == null) return null;
+    if (now.difference(entry.storedAt) > _cacheTtl) {
+      _requestCache.remove(key);
+      return null;
     }
-    return hash;
+    return entry.result;
+  }
+
+  /// Stores a fresh answer and drops old entries when the cache is full.
+  void _writeCache(String key, String result) {
+    final now = DateTime.now();
+    _purgeExpiredCacheEntries(now);
+    _requestCache[key] = _RequestCacheEntry(result: result, storedAt: now);
+    while (_requestCache.length > _maxCacheEntries) {
+      String? oldestKey;
+      DateTime? oldestTime;
+      _requestCache.forEach((k, entry) {
+        if (oldestTime == null || entry.storedAt.isBefore(oldestTime!)) {
+          oldestTime = entry.storedAt;
+          oldestKey = k;
+        }
+      });
+      if (oldestKey == null) break;
+      _requestCache.remove(oldestKey);
+    }
   }
 
   /// High-level method to ask Gemini with an optional image and text prompt,
@@ -146,11 +192,18 @@ class GeminiVisionService {
     }
 
     // Check cache for identical request
+    String? cacheKey;
     if (compressedImage != null) {
-      final cacheKey = _cacheKey(compressedImage, prompt);
-      if (_requestCache.containsKey(cacheKey)) {
+      cacheKey = _cacheKey(
+        compressedImage,
+        prompt,
+        systemInstruction: systemInstruction,
+        maxTokens: maxTokens,
+      );
+      final cached = _readCache(cacheKey);
+      if (cached != null) {
         debugPrint('[GeminiVisionService] Cache hit - returning cached response');
-        return _requestCache[cacheKey]!;
+        return cached;
       }
     }
 
@@ -179,13 +232,8 @@ class GeminiVisionService {
         debugPrint('[GeminiVisionService] Model $model responded in ${_lastLatencyMs}ms');
 
         // Cache successful response
-        if (compressedImage != null) {
-          final cacheKey = _cacheKey(compressedImage, prompt);
-          _requestCache[cacheKey] = result;
-          // Limit cache size
-          if (_requestCache.length > 50) {
-            _requestCache.remove(_requestCache.keys.first);
-          }
+        if (cacheKey != null) {
+          _writeCache(cacheKey, result);
         }
 
         return result;
@@ -393,4 +441,11 @@ class GeminiVisionService {
   void clearCache() {
     _requestCache.clear();
   }
+}
+
+class _RequestCacheEntry {
+  final String result;
+  final DateTime storedAt;
+
+  const _RequestCacheEntry({required this.result, required this.storedAt});
 }

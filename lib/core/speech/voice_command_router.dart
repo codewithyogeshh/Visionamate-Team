@@ -6,6 +6,8 @@ enum VoiceActionType {
   identifyCurrency,
   identifyObject,
   navigateToPlace,
+  callContact,
+  sendMessage,
   stopSpeaking,
   repeatLast,
   openSettings,
@@ -119,6 +121,52 @@ class VoiceCommandRouter {
         actionType: VoiceActionType.scanObstaclesAndTraffic,
         rawSpokenText: input,
         confidence: confidence,
+      );
+    }
+
+    // Send a message / SMS
+    final trimmed = input.trim();
+    String? messageTarget;
+    final englishMessage = RegExp(
+      r'^(?:please\s+)?(?:send\s+)?(?:an?\s+)?(?:sms|text|message|msg)\s+(?:to\s+)?(.+)$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (englishMessage != null) {
+      messageTarget = englishMessage.group(1)?.trim();
+    } else {
+      final hindiMessage = RegExp(
+        r'^(.+?)(?:\s*(?:ला|को))?\s*(?:मेसेज|मॅसेज|मैसेज|संदेश)\s*(?:करा|करो|पाठवा|पाठवो|भेजो|भेजा|कर)\s*(.*)$',
+      ).firstMatch(trimmed);
+      if (hindiMessage != null) {
+        var name = hindiMessage.group(1)?.trim() ?? '';
+        final body = hindiMessage.group(2)?.trim() ?? '';
+        for (final trailing in const ['ला', 'को']) {
+          if (name.endsWith(trailing)) {
+            name = name.substring(0, name.length - trailing.length).trim();
+          }
+        }
+        if (name.isNotEmpty) {
+          messageTarget = body.isEmpty ? name : '$name $body';
+        }
+      } else {
+        final messageFirst = RegExp(
+          r'^(?:मेसेज|मॅसेज|मैसेज|संदेश)\s*(?:करा|करो|पाठवा|पाठवो|भेजो|भेजा|कर)\s+(.+?)(?:\s*(?:ला|को))\s*(.*)$',
+        ).firstMatch(trimmed);
+        if (messageFirst != null) {
+          final name = messageFirst.group(1)?.trim() ?? '';
+          final body = messageFirst.group(2)?.trim() ?? '';
+          if (name.isNotEmpty) {
+            messageTarget = body.isEmpty ? name : '$name $body';
+          }
+        }
+      }
+    }
+    if (messageTarget != null && messageTarget.isNotEmpty) {
+      return ParsedVoiceCommand(
+        actionType: VoiceActionType.sendMessage,
+        rawSpokenText: input,
+        confidence: confidence,
+        argument: messageTarget,
       );
     }
 
@@ -253,6 +301,52 @@ class VoiceCommandRouter {
         actionType: VoiceActionType.navigateToPlace,
         rawSpokenText: input,
         confidence: confidence,
+      );
+    }
+
+    // Call a person / dial a number
+    String? callTarget;
+    final englishCall = RegExp(
+      r'^(?:please\s+)?(?:call|dial|phone)\s+(?:to\s+)?(.+?)(?:\s+please)?$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (englishCall != null) {
+      callTarget = englishCall.group(1)?.trim();
+    } else {
+      const callSuffixes = <String>[
+        'ला कॉल करा',
+        'ला फोन करा',
+        'ला कॉल कर',
+        'ला फोन कर',
+        'को कॉल करो',
+        'को फोन करो',
+        'को कॉल कर',
+        'को फोन कर',
+        'कॉल करा',
+        'फोन करा',
+        'कॉल करो',
+        'फोन करो',
+      ];
+      for (final suffix in callSuffixes) {
+        final idx = trimmed.indexOf(suffix);
+        if (idx > 0) {
+          var name = trimmed.substring(0, idx).trim();
+          for (final trailing in const ['ला', 'को']) {
+            if (name.endsWith(trailing)) {
+              name = name.substring(0, name.length - trailing.length).trim();
+            }
+          }
+          callTarget = name;
+          break;
+        }
+      }
+    }
+    if (callTarget != null && callTarget.isNotEmpty) {
+      return ParsedVoiceCommand(
+        actionType: VoiceActionType.callContact,
+        rawSpokenText: input,
+        confidence: confidence,
+        argument: callTarget,
       );
     }
 

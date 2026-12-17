@@ -29,8 +29,8 @@ void main() {
     test('prepareNaturalSpeech sanitizes emojis, expands currency, acronyms, and distances', () {
       // Emojis stripped
       expect(
-        FlutterTtsService.prepareNaturalSpeech('Hello Yogeshh 👋! How can I help?'),
-        equals('Hello Yogeshh ! How can I help?'),
+        FlutterTtsService.prepareNaturalSpeech('Hello 👋! How can I help?'),
+        equals('Hello ! How can I help?'),
       );
 
       // Currency expansion
