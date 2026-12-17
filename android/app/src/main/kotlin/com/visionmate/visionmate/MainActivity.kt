@@ -98,6 +98,20 @@ class MainActivity : FlutterActivity() {
                 } catch (e: Exception) {
                     result.error("UNAVAILABLE", "Cannot get APK path", e.message)
                 }
+            } else if (call.method == "getVersion") {
+                try {
+                    val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                    val versionName = packageInfo.versionName ?: ""
+                    val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        packageInfo.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        packageInfo.versionCode.toLong()
+                    }
+                    result.success("$versionName+$versionCode")
+                } catch (e: Exception) {
+                    result.error("VERSION_ERROR", e.message, null)
+                }
             } else {
                 result.notImplemented()
             }
