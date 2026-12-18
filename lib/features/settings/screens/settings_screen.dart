@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/haptics/haptic_patterns.dart';
 import '../../../core/services/app_share_service.dart';
+import '../../../core/update/update_dialog.dart';
 import '../../../core/widgets/accessible_action_button.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -22,12 +23,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _apiTestStatus;
   bool _largeTextEnabled = true;
   bool _audioCuesEnabled = true;
+  String _currentVersion = '';
+  bool _isCheckingUpdate = false;
 
   @override
   void initState() {
     super.initState();
     final prefs = ref.read(preferencesServiceProvider);
     _apiKeyController = TextEditingController(text: prefs.geminiApiKey);
+    _loadCurrentVersion();
+  }
+
+  Future<void> _loadCurrentVersion() async {
+    final version = await ref
+        .read(inAppUpdateServiceProvider)
+        .getCurrentVersion();
+    if (!mounted) return;
+    setState(() => _currentVersion = version);
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (_isCheckingUpdate) return;
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    final haptics = ref.read(hapticServiceProvider);
+    final updateService = ref.read(inAppUpdateServiceProvider);
+    final lang = ref.read(preferencesServiceProvider).language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+
+    haptics.trigger(HapticPattern.buttonTap);
+    setState(() => _isCheckingUpdate = true);
+    voice.speak(
+      isMr
+          ? 'आवृत्ती तपासत आहे.'
+          : (isHi ? 'वर्शन जांच रहे हैं।' : 'Checking for updates.'),
+    );
+
+    final update = await updateService.checkForUpdate();
+    if (!mounted) return;
+    setState(() => _isCheckingUpdate = false);
+
+    if (update == null) {
+      final msg = isMr
+          ? 'तुमच्याकडे सर्वात नवीन आवृत्ती आहे.'
+          : (isHi
+              ? 'आपके पास नवीनतम वर्शन है।'
+              : 'You have the latest version.');
+      haptics.trigger(HapticPattern.actionSuccess);
+      voice.speak(msg);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: AppColors.surfaceDark,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    await showUpdatePrompt(context: context, ref: ref, update: update);
   }
 
   @override
@@ -1338,6 +1394,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       : 'Dark mode active.',
                 );
               },
+            ),
+
+            // Current app version row
+            _buildSettingsRow(
+              icon: Icons.verified_outlined,
+              title: locale.languageCode.startsWith('mr')
+                  ? 'सध्याची आवृत्ती'
+                  : (locale.languageCode.startsWith('hi')
+                      ? 'वर्तमान वर्शन'
+                      : 'Current Version'),
+              trailingWidget: Text(
+                _currentVersion.isEmpty ? '...' : _currentVersion,
+                style: const TextStyle(
+                  color: Color(0xFF4FC3F7),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onTap: () {
+                haptics.trigger(HapticPattern.buttonTap);
+                final v = _currentVersion.isEmpty ? '...' : _currentVersion;
+                voice.speak(
+                  locale.languageCode.startsWith('mr')
+                      ? 'सध्याची आवृत्ती $v.'
+                      : (locale.languageCode.startsWith('hi')
+                          ? 'वर्तमान वर्शन $v.'
+                          : 'Current version $v.'),
+                );
+              },
+            ),
+
+            // Check for update row
+            _buildSettingsRow(
+              icon: Icons.system_update_rounded,
+              title: locale.languageCode.startsWith('mr')
+                  ? 'आवृत्ती तपासा'
+                  : (locale.languageCode.startsWith('hi')
+                      ? 'अपडेट जांचें'
+                      : 'Check for Update'),
+              trailingWidget: _isCheckingUpdate
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primaryCyan,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white54,
+                      size: 20,
+                    ),
+              onTap: _checkForUpdate,
             ),
 
             // Share App row

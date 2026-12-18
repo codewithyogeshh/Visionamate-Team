@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../storage/preferences_service.dart';
@@ -11,8 +13,13 @@ import '../storage/preferences_service.dart';
 class UpdateInfo {
   final String version;
   final String downloadUrl;
+  final String releaseNotes;
 
-  const UpdateInfo({required this.version, required this.downloadUrl});
+  const UpdateInfo({
+    required this.version,
+    required this.downloadUrl,
+    this.releaseNotes = '',
+  });
 }
 
 /// In-app update service that checks GitHub releases for a newer APK
@@ -114,6 +121,7 @@ class InAppUpdateService {
 
       final deviceAbi = await _getDeviceAbi();
       _UpdateAsset? best;
+      String bestNotes = '';
 
       for (final release in data) {
         if (release is! Map) continue;
@@ -121,6 +129,9 @@ class InAppUpdateService {
 
         final assets = release['assets'];
         if (assets is! List) continue;
+
+        final notes = release['body']?.toString().trim() ?? '';
+        _UpdateAsset? releaseBest;
 
         for (final asset in assets) {
           if (asset is! Map) continue;
@@ -132,19 +143,36 @@ class InAppUpdateService {
           if (parsed == null) continue;
           if (!_isAssetForDevice(parsed.abi, deviceAbi)) continue;
 
-          if (best == null || _isVersionNewer(parsed.version, best.version)) {
-            best = parsed;
-          } else if (parsed.version == best.version &&
+          if (releaseBest == null ||
+              _isVersionNewer(parsed.version, releaseBest.version)) {
+            releaseBest = parsed;
+          } else if (parsed.version == releaseBest.version &&
               parsed.abi != null &&
               parsed.abi == deviceAbi &&
-              best.abi != deviceAbi) {
+              releaseBest.abi != deviceAbi) {
             // Prefer the APK built for this phone's CPU over the universal APK.
-            best = parsed;
+            releaseBest = parsed;
           }
+        }
+
+        if (releaseBest == null) continue;
+        if (best == null || _isVersionNewer(releaseBest.version, best.version)) {
+          best = releaseBest;
+          bestNotes = notes;
+        } else if (releaseBest.version == best.version &&
+            releaseBest.abi != null &&
+            releaseBest.abi == deviceAbi &&
+            best.abi != deviceAbi) {
+          best = releaseBest;
+          if (bestNotes.isEmpty) bestNotes = notes;
         }
       }
       if (best == null) return null;
-      return UpdateInfo(version: best.version, downloadUrl: best.url);
+      return UpdateInfo(
+        version: best.version,
+        downloadUrl: best.url,
+        releaseNotes: bestNotes,
+      );
     } catch (e) {
       debugPrint('[InAppUpdateService] Fetch error: $e');
       return null;
@@ -215,9 +243,70 @@ class InAppUpdateService {
   /// Get the update URL.
   String get updateUrl => _preferences.getString(_keyUpdateUrl) ?? '';
 
+  /// Download the APK for this phone and open the system install screen.
+  ///
+  /// Returns "started", "permission_required" or "failed".
+  Future<String> downloadAndInstall(
+    UpdateInfo update, {
+    void Function(double? progress)? onProgress,
+  }) async {
+    File? file;
+    try {
+      final dir = await getTemporaryDirectory();
+      final updateDir = Directory('${dir.path}/updates');
+      if (!await updateDir.exists()) {
+        await updateDir.create(recursive: true);
+      }
+      final safeVersion = update.version.replaceAll(RegExp(r'[^0-9A-Za-z._+-]'), '_');
+      file = File('${updateDir.path}/visionmate-$safeVersion.apk');
+      if (await file.exists()) {
+        await file.delete();
+      }
+
+      final client = http.Client();
+      try {
+        final request = http.Request('GET', Uri.parse(update.downloadUrl));
+        final response = await client.send(request).timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.statusCode != 200) return 'failed';
+        final total = response.contentLength ?? -1;
+        final sink = file.openWrite();
+        var received = 0;
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 30),
+        )) {
+          sink.add(chunk);
+          received += chunk.length;
+          onProgress?.call(total > 0 ? received / total : null);
+        }
+        await sink.close();
+      } finally {
+        client.close();
+      }
+
+      if (!await file.exists() || await file.length() == 0) return 'failed';
+
+      final result = await _channel.invokeMethod<String>(
+        'installApk',
+        {'path': file.path},
+      );
+      return result ?? 'failed';
+    } catch (e) {
+      debugPrint('[InAppUpdateService] Download/install error: $e');
+      return 'failed';
+    }
+  }
+
   /// Open the update URL in the browser to download the APK.
   Future<void> openUpdateUrl() async {
     final url = updateUrl;
+    if (url.isEmpty) return;
+    await openUrl(url);
+  }
+
+  /// Open any URL in the browser.
+  Future<void> openUrl(String url) async {
     if (url.isEmpty) return;
     final uri = Uri.parse(url);
     try {
