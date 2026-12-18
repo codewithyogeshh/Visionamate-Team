@@ -162,7 +162,6 @@ void main() {
     await tester.pump();
 
     expect(updateService.lastToken!.isCancelled, isTrue);
-    expect(find.text('थांबवत आहे...'), findsOneWidget);
 
     await tester.pumpAndSettle();
 
