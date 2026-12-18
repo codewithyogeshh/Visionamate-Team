@@ -55,3 +55,6 @@ app.*.map.json
 
 *.apk
 /VisionMate.apk
+*.p12
+*.jks
+*.keystore

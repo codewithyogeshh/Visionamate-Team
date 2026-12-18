@@ -24,20 +24,23 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            // Fixed release key committed to the repo so every build has the same
-            // signature. A new key per build makes updates impossible to install.
-            storeFile = file("visionmate-release.p12")
-            storeType = "PKCS12"
-            storePassword = "visionmate2026"
-            keyAlias = "visionmate"
-            keyPassword = "visionmate2026"
+        // The release key is not stored in the repo. CI provides it from
+        // GitHub Secrets through these environment variables.
+        val keystorePath = System.getenv("VISIONMATE_KEYSTORE_PATH")
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("VISIONMATE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VISIONMATE_KEY_ALIAS")
+                keyPassword = System.getenv("VISIONMATE_KEY_PASSWORD") ?: storePassword
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
