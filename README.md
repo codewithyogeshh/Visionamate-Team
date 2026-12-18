@@ -36,11 +36,12 @@ VisionMate 2.0 implements Clean Architecture separated into 6 horizontal tiers a
 
 ## 🚀 Implemented Features (Phase 1 through Phase 5)
 
-1. **Voice-First Hero Interface**: Large primary target (`>76dp`) for immediate tap-to-talk voice interactions.
-2. **Unified Voice Coordinator**: Coordinates speech recognition (STT), text-to-speech (TTS), and tactile pulses without audio overlapping or audio-feedback loops.
-3. **Tactile Haptic Engine**: 10 distinct vibration profiles for turn directions, obstacle warnings, confirmation, and emergency status.
-4. **Natural Command NLP Router**: Maps recognized English, Hindi, and Marathi commands to structured application actions with confidence gating.
-5. **AI Vision & Perception Subsystems**:
+1. **Spoken First-Run Setup**: On first launch, the app guides users by voice in Marathi, Hindi or English through language choice, permissions (camera, microphone, location) and the free Gemini API key. The same setup can be replayed from Settings → Setup Guide.
+2. **Voice-First Hero Interface**: Large primary target (`>76dp`) for immediate tap-to-talk voice interactions.
+3. **Unified Voice Coordinator**: Coordinates speech recognition (STT), text-to-speech (TTS), and tactile pulses without audio overlapping or audio-feedback loops.
+4. **Tactile Haptic Engine**: 10 distinct vibration profiles for turn directions, obstacle warnings, confirmation, and emergency status.
+5. **Natural Command NLP Router**: Maps recognized English, Hindi, and Marathi commands to structured application actions with confidence gating.
+6. **AI Vision & Perception Subsystems**:
    - 📸 **Describe Surroundings**: Scene description & obstacle awareness with concise and detailed modes.
    - 📍 **Navigate to a Place**: Turn-by-turn walking guidance with GPS accuracy checks and haptic turn cues (left vs right vs arrival).
    - 📄 **Read Text (OCR)**: Scans documents, signboards, labels with audio playback controls (play/pause/stop/repeat).
@@ -48,9 +49,9 @@ VisionMate 2.0 implements Clean Architecture separated into 6 horizontal tiers a
    - 📦 **Identify an Object**: Identifies obstacles, doors, vehicles, people, and furniture with relative position descriptions ("on your left", "ahead").
    - 💬 **Image Question Answering**: Ask questions like "What is on the table?" or "What color is this?" with spoken answers.
    - 🆘 **Emergency Assistance (SOS)**: Prominent emergency workflow with live GPS coordinates dispatch to saved emergency contacts.
-6. **Multi-Language Support**: Complete localization for **English (EN)**, **Hindi (HI)**, and **Marathi (MR)**.
-7. **Accessibility Standards**: WCAG 2.1 AAA high-contrast theme, minimum 48–64dp touch targets, semantic labels, screen-reader reading order, and non-visual alternatives.
-8. **Data Persistence & Privacy**: Local storage with SharedPreferences for activity history (auto-pruned to 50 items) and saved places.
+7. **Multi-Language Support**: Complete localization for **English (EN)**, **Hindi (HI)**, and **Marathi (MR)**.
+8. **Accessibility Standards**: WCAG 2.1 AAA high-contrast theme, minimum 48–64dp touch targets, semantic labels, screen-reader reading order, and non-visual alternatives.
+9. **Data Persistence & Privacy**: Local storage with SharedPreferences for activity history (auto-pruned to 50 items) and saved places.
 
 ---
 
@@ -70,7 +71,7 @@ flutter pub get
 # 2. Run static analysis (0 errors, 0 warnings)
 dart analyze
 
-# 3. Run automated test suite (92 unit & widget tests)
+# 3. Run automated test suite (96 unit & widget tests)
 flutter test
 
 # 4. Launch app on connected device / emulator
@@ -81,4 +82,4 @@ flutter run
 
 ## 🧪 Automated Tests
 
-The test suite has **92 unit & widget tests** in `test/`. CI runs them with `flutter test` on every pull request.
+The test suite has **96 unit & widget tests** in `test/`. CI runs them with `flutter test` on every pull request.

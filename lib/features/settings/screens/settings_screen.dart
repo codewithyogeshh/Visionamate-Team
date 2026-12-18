@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_colors.dart';
@@ -1393,6 +1394,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ? 'High Contrast mode active.'
                       : 'Dark mode active.',
                 );
+              },
+            ),
+
+            // Setup Guide row (replay the spoken first-run setup)
+            _buildSettingsRow(
+              icon: Icons.rocket_launch_rounded,
+              title: locale.languageCode.startsWith('mr')
+                  ? 'सेटअप गाईड'
+                  : (locale.languageCode.startsWith('hi')
+                      ? 'सेटअप गाइड'
+                      : 'Setup Guide'),
+              trailingWidget: const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 20),
+              onTap: () {
+                haptics.trigger(HapticPattern.buttonTap);
+                voice.speak(
+                  locale.languageCode.startsWith('mr')
+                      ? 'सेटअप गाईड सुरू करत आहे.'
+                      : (locale.languageCode.startsWith('hi')
+                          ? 'सेटअप गाइड खोल रहे हैं।'
+                          : 'Opening setup guide.'),
+                );
+                context.push('/onboarding');
               },
             ),
 
