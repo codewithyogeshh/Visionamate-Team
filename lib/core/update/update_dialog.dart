@@ -1,0 +1,202 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../app/theme/app_colors.dart';
+import '../widgets/accessible_confirmation_dialog.dart';
+import 'in_app_update_service.dart';
+
+/// Shows the update popup with release notes. When the user accepts, the
+/// correct APK for this phone is downloaded and the install screen opens.
+Future<void> showUpdatePrompt({
+  required BuildContext context,
+  required WidgetRef ref,
+  required UpdateInfo update,
+}) async {
+  final lang = ref.read(preferencesServiceProvider).language;
+  final isMr = lang.startsWith('mr');
+  final isHi = lang.startsWith('hi');
+  final voice = ref.read(unifiedVoiceControllerProvider);
+  final updateService = ref.read(inAppUpdateServiceProvider);
+
+  final title = isMr
+      ? 'नवीन अपडेट उपलब्ध'
+      : (isHi ? 'नया अपडेट उपलब्ध है' : 'Update Available');
+  final message = isMr
+      ? 'VisionMate ची नवीन आवृत्ती ${update.version} उपलब्ध आहे. अपडेट करण्यासाठी अपडेट दाबा.'
+      : (isHi
+          ? 'VisionMate का नया वर्शन ${update.version} उपलब्ध है। अपडेट करने के लिए अपडेट दबाइए।'
+          : 'A new version ${update.version} of VisionMate is available. Tap Update to download and install it.');
+  final confirmLabel = isMr
+      ? 'अपडेट करा'
+      : (isHi ? 'अपडेट करें' : 'Update');
+  final cancelLabel = isMr ? 'नंतर' : (isHi ? 'बाद में' : 'Later');
+
+  final notes = update.releaseNotes.trim();
+  final notesHeading = isMr
+      ? 'नवीन काय आहे:'
+      : (isHi ? 'नया क्या है:' : "What's new:");
+  final dialogMessage = notes.isEmpty ? message : '$message\n\n$notesHeading\n$notes';
+
+  voice.speak('$title. $message');
+
+  final shouldUpdate = await AccessibleConfirmationDialog.show(
+    context,
+    title: title,
+    message: dialogMessage,
+    confirmLabel: confirmLabel,
+    cancelLabel: cancelLabel,
+  );
+
+  if (shouldUpdate != true) {
+    await updateService.dismissVersion(update.version);
+    return;
+  }
+
+  if (!context.mounted) return;
+  await _downloadAndInstall(
+    context: context,
+    ref: ref,
+    update: update,
+    isMr: isMr,
+    isHi: isHi,
+  );
+}
+
+Future<void> _downloadAndInstall({
+  required BuildContext context,
+  required WidgetRef ref,
+  required UpdateInfo update,
+  required bool isMr,
+  required bool isHi,
+}) async {
+  final voice = ref.read(unifiedVoiceControllerProvider);
+  final updateService = ref.read(inAppUpdateServiceProvider);
+
+  voice.speak(
+    isMr
+        ? 'डाउनलोड सुरू होत आहे. कृपया थोडी वाट पाहा.'
+        : (isHi
+            ? 'डाउनलोड शुरू हो रहा है। कृपया थोड़ी प्रतीक्षा करें।'
+            : 'Download starting. Please wait.'),
+  );
+
+  final notifier = ValueNotifier<double?>(null);
+
+  if (context.mounted) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          isMr
+              ? 'अपडेट डाउनलोड होत आहे'
+              : (isHi ? 'अपडेट डाउनलोड हो रहा है' : 'Downloading update'),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+        ),
+        content: ValueListenableBuilder<double?>(
+          valueListenable: notifier,
+          builder: (ctx, value, _) {
+            final pct = value == null ? null : (value.clamp(0.0, 1.0) * 100).round();
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LinearProgressIndicator(
+                  value: pct == null ? null : value,
+                  backgroundColor: Colors.white12,
+                  color: AppColors.primaryCyan,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  pct == null
+                      ? (isMr
+                          ? 'कृपया थोडी वाट पाहा...'
+                          : (isHi ? 'कृपया प्रतीक्षा करें...' : 'Please wait...'))
+                      : '$pct%',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.textPrimaryDark, fontSize: 16),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  final result = await updateService.downloadAndInstall(
+    update,
+    onProgress: (value) => notifier.value = value,
+  );
+
+  if (context.mounted) {
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  if (result == 'started') {
+    voice.speak(
+      isMr
+          ? 'डाउनलोड पूर्ण झाला. इंस्टॉल स्क्रीन उघडली आहे. इंस्टॉल दाबा.'
+          : (isHi
+              ? 'डाउनलोड पूर्ण हुआ। इंस्टॉल स्क्रीन खुली है। इंस्टॉल दबाइए।'
+              : 'Download complete. Install screen is open. Tap Install.'),
+    );
+    return;
+  }
+
+  if (result == 'permission_required') {
+    voice.speak(
+      isMr
+          ? 'इंस्टॉल परवानगी द्या. सेटिंग्ज उघडली आहे. परवानगी दिल्यावर पुन्हा अपडेट तपासा.'
+          : (isHi
+              ? 'इंस्टॉल अनुमति दें। सेटिंग्स खुल गई है। अनुमति देने के बाद फिर से अपडेट जांचें।'
+              : 'Allow install permission in the settings screen that opened, then check for update again.'),
+    );
+    if (context.mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surfaceDark,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            isMr
+                ? 'इंस्टॉल परवानगी द्या'
+                : (isHi ? 'इंस्टॉल अनुमति दें' : 'Allow install permission'),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            isMr
+                ? 'सेटिंग्जमध्ये VisionMate साठी "अज्ञात ॲप्स इंस्टॉल करा" परवानगी चालू करा. नंतर पुन्हा "आवृत्ती तपासा" दाबा.'
+                : (isHi
+                    ? 'सेटिंग्स में VisionMate के लिए "अज्ञात ऐप्स इंस्टॉल करें" अनुमति चालू करें। फिर "अपडेट जांचें" दबाइए।'
+                    : 'Turn on "Install unknown apps" for VisionMate in settings. Then check for update again.'),
+            style: const TextStyle(color: AppColors.textPrimaryDark),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                isMr ? 'ठीक आहे' : (isHi ? 'ठीक है' : 'OK'),
+                style: const TextStyle(color: AppColors.primaryCyan),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return;
+  }
+
+  // Fallback: open the download link in the browser.
+  voice.speak(
+    isMr
+        ? 'सरळ इंस्टॉल झाले नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'
+        : (isHi
+            ? 'सीधा इंस्टॉल नहीं हुआ। ब्राउज़र में डाउनलोड खोल रहे हैं।'
+            : 'Direct install did not work. Opening download in browser.'),
+  );
+  await updateService.openUrl(update.downloadUrl);
+}

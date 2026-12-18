@@ -70,11 +70,13 @@ class AccessibleConfirmationDialog extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
       ),
-      content: Text(
-        message,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: AppColors.textPrimaryDark,
-            ),
+      content: SingleChildScrollView(
+        child: Text(
+          message,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: AppColors.textPrimaryDark,
+              ),
+        ),
       ),
       actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       actions: [

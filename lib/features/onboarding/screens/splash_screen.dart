@@ -7,7 +7,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/accessibility_tokens.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/haptics/haptic_patterns.dart';
-import '../../../core/widgets/accessible_confirmation_dialog.dart';
+import '../../../core/update/update_dialog.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -48,38 +48,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (update == null || !mounted) return;
     if (updateService.isDismissed(update.version)) return;
 
-    final lang = ref.read(preferencesServiceProvider).language;
-    final isMr = lang.startsWith('mr');
-    final isHi = lang.startsWith('hi');
-    final title = isMr
-        ? 'नवीन अपडेट उपलब्ध'
-        : (isHi ? 'नया अपडेट उपलब्ध है' : 'Update Available');
-    final message = isMr
-        ? 'VisionMate ची नवीन आवृत्ती ${update.version} उपलब्ध आहे. अपडेट करण्यासाठी अपडेट दाबा.'
-        : (isHi
-            ? 'VisionMate का नया वर्शन ${update.version} उपलब्ध है। अपडेट करने के लिए अपडेट दबाइए।'
-            : 'A new version ${update.version} of VisionMate is available. Tap Update to download it.');
-    final confirmLabel = isMr
-        ? 'अपडेट करा'
-        : (isHi ? 'अपडेट करें' : 'Update');
-    final cancelLabel = isMr ? 'नंतर' : (isHi ? 'बाद में' : 'Later');
-
-    ref.read(unifiedVoiceControllerProvider).speak('$title. $message');
-
-    final shouldUpdate = await AccessibleConfirmationDialog.show(
-      context,
-      title: title,
-      message: message,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
-    );
-
-    if (!mounted) return;
-    if (shouldUpdate == true) {
-      await updateService.openUpdateUrl();
-    } else {
-      await updateService.dismissVersion(update.version);
-    }
+    await showUpdatePrompt(context: context, ref: ref, update: update);
   }
 
   @override
