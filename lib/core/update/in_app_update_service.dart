@@ -42,7 +42,7 @@ class InAppUpdateService {
     try {
       final version = await _channel.invokeMethod<String>('getVersion');
       if (version != null && version.trim().isNotEmpty) {
-        _cachedVersion = version.trim();
+        _cachedVersion = _normalizeVersion(version.trim());
         return _cachedVersion!;
       }
     } catch (_) {
@@ -50,6 +50,17 @@ class InAppUpdateService {
     }
     _cachedVersion = '';
     return _cachedVersion!;
+  }
+
+  /// Split APKs add a CPU offset to the version code (for example 2008).
+  /// Convert it back to the real build number (8) so update checks compare
+  /// the same numbers as the release asset names.
+  String _normalizeVersion(String version) {
+    final parts = version.split('+');
+    if (parts.length != 2) return version;
+    final code = int.tryParse(parts[1]);
+    if (code == null || code < 1000) return version;
+    return '${parts[0]}+${code % 1000}';
   }
 
   /// Checks GitHub releases for an APK newer than the installed version.
