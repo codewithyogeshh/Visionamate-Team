@@ -1396,6 +1396,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               },
             ),
 
+            // Share App row
+            _buildSettingsRow(
+              icon: Icons.share_rounded,
+              title: 'Share VisionMate App',
+              trailingWidget: const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 20),
+              onTap: () async {
+                haptics.trigger(HapticPattern.buttonTap);
+                voice.speak('Sharing VisionMate APK.');
+                await AppShareService.shareAppApk();
+              },
+            ),
+
+            // About row
+            _buildSettingsRow(
+              icon: Icons.info_outline_rounded,
+              title: 'About',
+              trailingWidget: const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 20),
+              onTap: () {
+                haptics.trigger(HapticPattern.buttonTap);
+                _showAboutDialog(context);
+              },
+            ),
+
             // Current app version row
             _buildSettingsRow(
               icon: Icons.verified_outlined,
@@ -1448,29 +1471,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       size: 20,
                     ),
               onTap: _checkForUpdate,
-            ),
-
-            // Share App row
-            _buildSettingsRow(
-              icon: Icons.share_rounded,
-              title: 'Share VisionMate App',
-              trailingWidget: const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 20),
-              onTap: () async {
-                haptics.trigger(HapticPattern.buttonTap);
-                voice.speak('Sharing VisionMate APK.');
-                await AppShareService.shareAppApk();
-              },
-            ),
-
-            // About row
-            _buildSettingsRow(
-              icon: Icons.info_outline_rounded,
-              title: 'About',
-              trailingWidget: const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 20),
-              onTap: () {
-                haptics.trigger(HapticPattern.buttonTap);
-                _showAboutDialog(context);
-              },
             ),
 
             const SizedBox(height: 20),
