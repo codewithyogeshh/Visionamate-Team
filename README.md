@@ -70,7 +70,7 @@ flutter pub get
 # 2. Run static analysis (0 errors, 0 warnings)
 dart analyze
 
-# 3. Run automated test suite (21 unit & widget tests)
+# 3. Run automated test suite (86 unit & widget tests)
 flutter test
 
 # 4. Launch app on connected device / emulator
@@ -79,29 +79,6 @@ flutter run
 
 ---
 
-## 🧪 Automated QA Test Results
+## 🧪 Automated Tests
 
-```
-00:00 +0: MockHapticService records triggered patterns when enabled
-00:00 +1: MockHapticService suppresses triggers when disabled by settings
-00:00 +2: All HapticPatterns have spoken alternatives for accessible fallback
-00:00 +3: All HapticPatterns have non-empty vibration timing profiles
-00:00 +4: HistoryRepository Persists new history entries and maintains recent order
-00:00 +5: HistoryRepository Deletes individual history entry
-00:00 +6: HistoryRepository Clears all history entries
-00:00 +7: Pedestrian RoutingService Calculates walking route with turn directions
-00:00 +8: SafetyAlertManager Dispatches hazard alert with haptic cue and spoken warning
-00:01 +9: SafetyAlertManager Suppresses duplicate alerts within 4-second window
-00:01 +10: SafetyAlertManager Allows distinct alerts without duplicate suppression
-00:01 +11: MockTtsService records spoken prompts and repeats last
-00:01 +12: MockTtsService ignores blank or empty text
-00:01 +13: VoiceCommandRouter maps describe surroundings in English and Marathi
-00:01 +14: VoiceCommandRouter maps read text and OCR intent
-00:01 +15: VoiceCommandRouter maps Indian currency identification intent
-00:01 +16: VoiceCommandRouter maps navigation with destination argument extraction
-00:01 +17: VoiceCommandRouter flags emergency SOS with high priority & confirmation
-00:01 +18: VoiceCommandRouter handles low confidence speech safely
-00:01 +19: VoiceCommandRouter handles stop and repeat instructions
-00:01 +20: VisionMate 2.0 Dashboard renders brand header, voice hero card, and 6 feature cards
-00:02 +21: All tests passed!
-```
+The test suite has **86 unit & widget tests** in `test/`. CI runs them with `flutter test` on every pull request.
