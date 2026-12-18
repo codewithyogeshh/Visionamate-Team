@@ -90,6 +90,14 @@ Future<void> _downloadAndInstall({
       : (isHi
           ? 'फोन में पर्याप्त जगह नहीं है। थोड़ी जगह खाली करें और फिर कोशिश करें।'
           : 'Not enough free space on the phone. Free some space and try again.');
+  final checksumTitle = isMr
+      ? 'फाइल तपासणी पूर्ण झाली नाही'
+      : (isHi ? 'फ़ाइल जाँच पूरी नहीं हुई' : 'File check failed');
+  final checksumMessage = isMr
+      ? 'डाउनलोड केलेली फाइल तपासता आली नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'
+      : (isHi
+          ? 'डाउनलोड की गई फ़ाइल की जाँच नहीं हो सकी। ब्राउज़र में डाउनलोड खुल रहा है।'
+          : 'The downloaded file could not be verified. Opening the download in the browser.');
 
   // Check internet before starting the download.
   final online = await updateService.hasInternet();
@@ -260,6 +268,14 @@ Future<void> _downloadAndInstall({
               ? 'फ़ाइल जांच पूरी नहीं हुई। ब्राउज़र में डाउनलोड खोल रहे हैं।'
               : 'File check did not pass. Opening download in browser.'),
     );
+    if (context.mounted) {
+      await _showInfoDialog(
+        context,
+        title: checksumTitle,
+        message: checksumMessage,
+        okLabel: okLabel,
+      );
+    }
     await updateService.openUrl(update.downloadUrl);
     return;
   }

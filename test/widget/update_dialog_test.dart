@@ -212,7 +212,8 @@ void main() {
     expect(find.text('जागा कमी आहे'), findsNothing);
   });
 
-  testWidgets('speaks the checksum message and opens the browser on failure',
+  testWidgets(
+      'shows the checksum failed dialog, speaks the message and opens the browser',
       (WidgetTester tester) async {
     updateService.result = 'checksum_failed';
     await openPrompt(tester);
@@ -221,11 +222,43 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('अपडेट डाउनलोड होत आहे'), findsNothing);
-    expect(updateService.openedUrls, contains(update.downloadUrl));
+    expect(find.text('फाइल तपासणी पूर्ण झाली नाही'), findsOneWidget);
+    expect(
+      find.text('डाउनलोड केलेली फाइल तपासता आली नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'),
+      findsOneWidget,
+    );
+    expect(updateService.openedUrls, isEmpty);
     expect(
       tts.spokenHistory,
       contains('फाइल तपासणी पूर्ण झाली नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'),
     );
+
+    await tester.tap(find.text('ठीक आहे'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('फाइल तपासणी पूर्ण झाली नाही'), findsNothing);
+    expect(updateService.openedUrls, contains(update.downloadUrl));
+  });
+
+  testWidgets('shows the checksum dialog when checksum is missing',
+      (WidgetTester tester) async {
+    updateService.result = 'checksum_missing';
+    await openPrompt(tester);
+
+    await confirmUpdate(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('फाइल तपासणी पूर्ण झाली नाही'), findsOneWidget);
+    expect(
+      find.text('डाउनलोड केलेली फाइल तपासता आली नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'),
+      findsOneWidget,
+    );
+    expect(updateService.openedUrls, isEmpty);
+
+    await tester.tap(find.text('ठीक आहे'));
+    await tester.pumpAndSettle();
+
+    expect(updateService.openedUrls, contains(update.downloadUrl));
   });
 
   testWidgets('shows the cancelled message when download returns cancelled',
