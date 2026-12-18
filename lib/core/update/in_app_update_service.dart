@@ -93,10 +93,18 @@ class InAppUpdateService {
   static const String _githubReleasesUrl =
       'https://api.github.com/repos/$githubRepo/releases?per_page=30';
 
+  final http.Client Function() _newClient;
+  final Future<Directory> Function() _getTempDirectory;
+
   String? _cachedVersion;
   String? _cachedAbi;
 
-  InAppUpdateService(this._preferences);
+  InAppUpdateService(
+    this._preferences, {
+    http.Client Function()? newClient,
+    Future<Directory> Function()? getTempDirectory,
+  }) : _newClient = newClient ?? http.Client.new,
+       _getTempDirectory = getTempDirectory ?? getTemporaryDirectory;
 
   /// Current installed app version, for example "1.0.1+2".
   Future<String> getCurrentVersion() async {
@@ -162,12 +170,10 @@ class InAppUpdateService {
   /// Finds the newest release that has an APK asset for this device.
   Future<UpdateInfo?> _fetchLatestUpdate() async {
     try {
-      final response = await http
-          .get(
-            Uri.parse(_githubReleasesUrl),
-            headers: {'Accept': 'application/vnd.github.v3+json'},
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _httpGet(
+        Uri.parse(_githubReleasesUrl),
+        headers: {'Accept': 'application/vnd.github.v3+json'},
+      );
 
       if (response.statusCode != 200) return null;
 
@@ -268,9 +274,7 @@ class InAppUpdateService {
   /// Reads the SHA-256 for [assetName] from a SHA256SUMS.txt file.
   Future<String> _fetchChecksum(String checksumUrl, String assetName) async {
     try {
-      final response = await http
-          .get(Uri.parse(checksumUrl))
-          .timeout(const Duration(seconds: 10));
+      final response = await _httpGet(Uri.parse(checksumUrl));
       if (response.statusCode != 200) return '';
       final wanted = assetName.trim().toLowerCase();
       for (final line in response.body.split(RegExp(r'\r?\n'))) {
@@ -285,6 +289,20 @@ class InAppUpdateService {
       debugPrint('[InAppUpdateService] Checksum fetch error: $e');
     }
     return '';
+  }
+
+  Future<http.Response> _httpGet(
+    Uri uri, {
+    Map<String, String>? headers,
+  }) async {
+    final client = _newClient();
+    try {
+      return await client
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 10));
+    } finally {
+      client.close();
+    }
   }
 
   /// True when the phone has a network connection.
@@ -406,7 +424,7 @@ class InAppUpdateService {
       if (!await hasEnoughSpace(update)) return 'no_space';
       if (cancelToken?.isCancelled == true) return 'cancelled';
 
-      final dir = await getTemporaryDirectory();
+      final dir = await _getTempDirectory();
       final updateDir = Directory('${dir.path}/updates');
       if (!await updateDir.exists()) {
         await updateDir.create(recursive: true);
@@ -417,7 +435,7 @@ class InAppUpdateService {
       if (await finalFile.exists()) await finalFile.delete();
       if (await partFile.exists()) await partFile.delete();
 
-      client = http.Client();
+      client = _newClient();
       cancelToken?.addListener(closeClient);
 
       final request = http.Request('GET', Uri.parse(update.downloadUrl));
