@@ -32,6 +32,7 @@ class InAppUpdateService {
       'https://api.github.com/repos/$githubRepo/releases?per_page=30';
 
   String? _cachedVersion;
+  String? _cachedAbi;
 
   InAppUpdateService(this._preferences);
 
@@ -73,7 +74,19 @@ class InAppUpdateService {
     }
   }
 
-  /// Finds the newest release that has a downloadable APK asset.
+  /// Device CPU ABI, for example "arm64-v8a". Empty when unknown.
+  Future<String> _getDeviceAbi() async {
+    if (_cachedAbi != null) return _cachedAbi!;
+    try {
+      final abi = await _channel.invokeMethod<String>('getAbi');
+      _cachedAbi = (abi ?? '').trim();
+    } catch (_) {
+      _cachedAbi = '';
+    }
+    return _cachedAbi!;
+  }
+
+  /// Finds the newest release that has an APK asset for this device.
   Future<UpdateInfo?> _fetchLatestUpdate() async {
     try {
       final response = await http
@@ -88,7 +101,9 @@ class InAppUpdateService {
       final data = jsonDecode(response.body);
       if (data is! List) return null;
 
-      UpdateInfo? best;
+      final deviceAbi = await _getDeviceAbi();
+      _UpdateAsset? best;
+
       for (final release in data) {
         if (release is! Map) continue;
         if (release['draft'] == true) continue;
@@ -102,28 +117,51 @@ class InAppUpdateService {
           final url = asset['browser_download_url']?.toString() ?? '';
           if (url.isEmpty) continue;
 
-          final version = _parseAssetVersion(name);
-          if (version == null) continue;
+          final parsed = _parseAsset(name, url);
+          if (parsed == null) continue;
+          if (!_isAssetForDevice(parsed.abi, deviceAbi)) continue;
 
-          if (best == null || _isVersionNewer(version, best.version)) {
-            best = UpdateInfo(version: version, downloadUrl: url);
+          if (best == null || _isVersionNewer(parsed.version, best.version)) {
+            best = parsed;
+          } else if (parsed.version == best.version &&
+              parsed.abi != null &&
+              parsed.abi == deviceAbi &&
+              best.abi != deviceAbi) {
+            // Prefer the APK built for this phone's CPU over the universal APK.
+            best = parsed;
           }
         }
       }
-      return best;
+      if (best == null) return null;
+      return UpdateInfo(version: best.version, downloadUrl: best.url);
     } catch (e) {
       debugPrint('[InAppUpdateService] Fetch error: $e');
       return null;
     }
   }
 
-  /// Reads the version from an APK asset name like "visionmate-1.0.1+2.apk".
-  String? _parseAssetVersion(String assetName) {
+  /// True when [abi] is null (universal APK) or matches the device ABI.
+  bool _isAssetForDevice(String? abi, String deviceAbi) {
+    if (abi == null) return true;
+    if (deviceAbi.isEmpty) return false;
+    return abi == deviceAbi;
+  }
+
+  /// Reads version and ABI from names like "visionmate-1.0.1+2.apk" or
+  /// "visionmate-1.0.1+2-arm64-v8a.apk".
+  _UpdateAsset? _parseAsset(String assetName, String url) {
     final match = RegExp(
-      r'visionmate-([0-9]+(?:\.[0-9]+)*(?:\+[0-9]+)?)\.apk$',
+      r'visionmate-([0-9]+(?:\.[0-9]+)*(?:\+[0-9]+)?)(?:-(arm64-v8a|armeabi-v7a|x86_64|x86))?\.apk$',
       caseSensitive: false,
     ).firstMatch(assetName.trim());
-    return match?.group(1);
+    if (match == null) return null;
+    final version = match.group(1);
+    if (version == null) return null;
+    return _UpdateAsset(
+      version: version,
+      abi: match.group(2)?.toLowerCase(),
+      url: url,
+    );
   }
 
   /// Compares versions like "1.0.1+2" and "1.0.2+3".
@@ -186,4 +224,12 @@ class InAppUpdateService {
       debugPrint('[InAppUpdateService] launchUrl error: $e');
     }
   }
+}
+
+class _UpdateAsset {
+  final String version;
+  final String? abi;
+  final String url;
+
+  const _UpdateAsset({required this.version, required this.abi, required this.url});
 }

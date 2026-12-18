@@ -112,6 +112,17 @@ class MainActivity : FlutterActivity() {
                 } catch (e: Exception) {
                     result.error("VERSION_ERROR", e.message, null)
                 }
+            } else if (call.method == "getAbi") {
+                try {
+                    val known = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+                    val supported = Build.SUPPORTED_ABIS
+                    val abi = supported.firstOrNull { it in known }
+                        ?: supported.firstOrNull()
+                        ?: ""
+                    result.success(abi)
+                } catch (e: Exception) {
+                    result.error("ABI_ERROR", e.message, null)
+                }
             } else {
                 result.notImplemented()
             }
