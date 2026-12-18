@@ -16,15 +16,31 @@ android {
 
     defaultConfig {
         applicationId = "com.visionmate.visionmate"
-        minSdk = flutter.minSdkVersion
+        // flutter_secure_storage needs API 23 or higher.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // The release key is not stored in the repo. CI provides it from
+        // GitHub Secrets through these environment variables.
+        val keystorePath = System.getenv("VISIONMATE_KEYSTORE_PATH")
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("VISIONMATE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VISIONMATE_KEY_ALIAS")
+                keyPassword = System.getenv("VISIONMATE_KEY_PASSWORD") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -1,22 +1,14 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class PreferencesService {
+  // Legacy XOR salt. Only used to read old values for migration and the
+  // emergency contact phone that still lives in SharedPreferences.
   static const String _vaultSalt = 'visionmate_local_salt_v1';
 
-  static String _secureEncrypt(String plain) {
-    if (plain.isEmpty) return '';
-    final bytes = utf8.encode(plain);
-    final salt = utf8.encode(_vaultSalt);
-    final enc = List<int>.generate(
-      bytes.length,
-      (i) => bytes[i] ^ salt[i % salt.length],
-    );
-    return 'vm_enc_${base64Encode(enc)}';
-  }
-
-  static String _secureDecrypt(String? encoded) {
+  static String _legacyDecrypt(String? encoded) {
     if (encoded == null || encoded.isEmpty) return '';
     if (!encoded.startsWith('vm_enc_')) {
       return encoded.trim(); // Backward compatible with plain keys
@@ -63,34 +55,101 @@ class PreferencesService {
   static const String _keyWakeWordPhrase = 'vm_wake_word_phrase';
   static const String defaultGeminiApiKey = '';
 
+  // All API keys are stored only in the device secure storage (Android
+  // Keystore / iOS Keychain), never in SharedPreferences.
+  static const List<String> _secretKeys = [
+    _keyGeminiApiKey,
+    _keyElevenLabsApiKey,
+    _keyOpenAiApiKey,
+    _keyGoogleCloudTtsApiKey,
+    _keyBhashiniApiKey,
+  ];
+
+  static const List<String> _legacyEncryptedKeys = [
+    _keyGeminiApiKey,
+    _keyElevenLabsApiKey,
+    _keyOpenAiApiKey,
+  ];
+
   final SharedPreferences _prefs;
+  final FlutterSecureStorage _secureStorage;
+  final Map<String, String> _secretCache = {};
 
-  PreferencesService(this._prefs);
+  PreferencesService(this._prefs, {FlutterSecureStorage? secureStorage})
+      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
-  static Future<PreferencesService> create() async {
-    final prefs = await SharedPreferences.getInstance();
-    return PreferencesService(prefs);
+  static Future<PreferencesService> create([SharedPreferences? prefs]) async {
+    final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
+    final service = PreferencesService(resolvedPrefs);
+    await service._loadSecrets();
+    return service;
+  }
+
+  /// Loads API keys from secure storage into memory. Moves old keys from
+  /// SharedPreferences into secure storage and removes the old copies.
+  Future<void> _loadSecrets() async {
+    for (final key in _secretKeys) {
+      var value = '';
+      try {
+        value = (await _secureStorage.read(key: key)) ?? '';
+      } catch (_) {
+        value = '';
+      }
+
+      if (value.isNotEmpty) {
+        _secretCache[key] = value;
+        await _prefs.remove(key);
+        continue;
+      }
+
+      final legacyRaw = _prefs.getString(key);
+      if (legacyRaw == null) continue;
+
+      final migrated = _legacyEncryptedKeys.contains(key)
+          ? _legacyDecrypt(legacyRaw)
+          : legacyRaw.trim();
+      if (migrated.isNotEmpty) {
+        final clean = key == _keyGeminiApiKey
+            ? _normalizeGeminiKey(migrated)
+            : migrated;
+        _secretCache[key] = clean;
+        await _secureStorage.write(key: key, value: clean);
+      }
+      await _prefs.remove(key);
+    }
+  }
+
+  static String _normalizeGeminiKey(String key) {
+    final clean = key.trim();
+    if (clean.startsWith('Q.Ab8RN')) return 'A$clean';
+    return clean;
+  }
+
+  String _readSecret(String key) => _secretCache[key] ?? '';
+
+  Future<void> _writeSecret(String key, String value) async {
+    final clean = value.trim();
+    if (clean.isEmpty) {
+      _secretCache.remove(key);
+      await _secureStorage.delete(key: key);
+    } else {
+      _secretCache[key] = clean;
+      await _secureStorage.write(key: key, value: clean);
+    }
+    // Make sure no old copy stays in SharedPreferences.
+    await _prefs.remove(key);
   }
 
   String get geminiApiKey {
-    final raw = _prefs.getString(_keyGeminiApiKey);
-    final decrypted = _secureDecrypt(raw);
-    if (decrypted.isNotEmpty) {
-      if (decrypted.startsWith('Q.Ab8RN')) return 'A$decrypted';
-      return decrypted;
-    }
+    final decrypted = _readSecret(_keyGeminiApiKey);
+    if (decrypted.isNotEmpty) return decrypted;
     if (defaultGeminiApiKey.trim().isNotEmpty) return defaultGeminiApiKey;
     return '';
   }
 
   bool get hasGeminiApiKey => geminiApiKey.trim().isNotEmpty;
-  Future<void> setGeminiApiKey(String key) {
-    var clean = key.trim();
-    if (clean.startsWith('Q.Ab8RN')) {
-      clean = 'A$clean';
-    }
-    return _prefs.setString(_keyGeminiApiKey, _secureEncrypt(clean));
-  }
+  Future<void> setGeminiApiKey(String key) =>
+      _writeSecret(_keyGeminiApiKey, _normalizeGeminiKey(key));
 
   String get themeMode => _prefs.getString(_keyThemeMode) ?? 'dark';
   Future<void> setThemeMode(String mode) =>
@@ -141,10 +200,9 @@ class PreferencesService {
   Future<void> setAiVoiceProvider(String provider) =>
       _prefs.setString(_keyAiVoiceProvider, provider);
 
-  String get elevenLabsApiKey =>
-      _secureDecrypt(_prefs.getString(_keyElevenLabsApiKey));
+  String get elevenLabsApiKey => _readSecret(_keyElevenLabsApiKey);
   Future<void> setElevenLabsApiKey(String key) =>
-      _prefs.setString(_keyElevenLabsApiKey, _secureEncrypt(key));
+      _writeSecret(_keyElevenLabsApiKey, key);
 
   String get elevenLabsVoiceId =>
       _prefs.getString(_keyElevenLabsVoiceId) ?? '21m00Tcm4TlvDq8ikWAM';
@@ -165,14 +223,13 @@ class PreferencesService {
   Future<void> setElevenLabsStyle(double value) =>
       _prefs.setDouble(_keyElevenLabsStyle, value);
 
-  String get googleCloudTtsApiKey =>
-      _prefs.getString(_keyGoogleCloudTtsApiKey) ?? '';
+  String get googleCloudTtsApiKey => _readSecret(_keyGoogleCloudTtsApiKey);
   Future<void> setGoogleCloudTtsApiKey(String key) =>
-      _prefs.setString(_keyGoogleCloudTtsApiKey, key);
+      _writeSecret(_keyGoogleCloudTtsApiKey, key);
 
-  String get bhashiniApiKey => _prefs.getString(_keyBhashiniApiKey) ?? '';
+  String get bhashiniApiKey => _readSecret(_keyBhashiniApiKey);
   Future<void> setBhashiniApiKey(String key) =>
-      _prefs.setString(_keyBhashiniApiKey, key);
+      _writeSecret(_keyBhashiniApiKey, key);
 
   bool get wakeWordEnabled => _prefs.getBool(_keyWakeWordEnabled) ?? false;
   Future<void> setWakeWordEnabled(bool enabled) =>
@@ -183,9 +240,9 @@ class PreferencesService {
   Future<void> setWakeWordPhrase(String phrase) =>
       _prefs.setString(_keyWakeWordPhrase, phrase.toLowerCase().trim());
 
-  String get openAiApiKey => _secureDecrypt(_prefs.getString(_keyOpenAiApiKey));
+  String get openAiApiKey => _readSecret(_keyOpenAiApiKey);
   Future<void> setOpenAiApiKey(String key) =>
-      _prefs.setString(_keyOpenAiApiKey, _secureEncrypt(key));
+      _writeSecret(_keyOpenAiApiKey, key);
 
   String get openAiVoice => _prefs.getString(_keyOpenAiVoice) ?? 'nova';
   Future<void> setOpenAiVoice(String voice) =>
@@ -194,7 +251,7 @@ class PreferencesService {
   String? get emergencyContactName =>
       _prefs.getString(_keyEmergencyContactName);
   String? get emergencyContactPhone {
-    final v = _secureDecrypt(_prefs.getString(_keyEmergencyContactPhone));
+    final v = _legacyDecrypt(_prefs.getString(_keyEmergencyContactPhone));
     return v.isEmpty ? null : v;
   }
 
@@ -208,7 +265,17 @@ class PreferencesService {
   Future<void> setOnboardingCompleted(bool completed) =>
       _prefs.setBool(_keyOnboardingCompleted, completed);
 
-  Future<void> clearAll() => _prefs.clear();
+  Future<void> clearAll() async {
+    for (final key in _secretKeys) {
+      try {
+        await _secureStorage.delete(key: key);
+      } catch (_) {
+        // Ignore storage errors during reset.
+      }
+    }
+    _secretCache.clear();
+    await _prefs.clear();
+  }
 
   /// Public access to SharedPreferences for services that need direct access
   SharedPreferences get prefs => _prefs;

@@ -49,6 +49,7 @@ class AppStrings {
   final String quickPromptDetectCurrency;
   final String quickPromptWhatsAround;
   final String quickPromptOpenCamera;
+  final String quickPromptCallContact;
 
   // Scene Analysis
   final String liveAnalysis;
@@ -150,6 +151,7 @@ class AppStrings {
     required this.quickPromptDetectCurrency,
     required this.quickPromptWhatsAround,
     required this.quickPromptOpenCamera,
+    required this.quickPromptCallContact,
     required this.liveAnalysis,
     required this.aiAnalysisTitle,
     required this.capture,
@@ -197,9 +199,9 @@ class AppStrings {
     locale: Locale('en'),
     appTitle: 'VisionMate 2.0',
     appTagline: 'See Beyond • Live Independently',
-    greetingPrefix: 'Hello Yogeshh 👋',
+    greetingPrefix: 'Hello 👋',
     helpPrompt: 'How can I help you today?',
-    userGreetingName: 'Yogeshh',
+    userGreetingName: '',
     splashTapToStart: 'Tap to Start',
     splashVoiceGuide: 'Double tap to continue (Voice will guide you)',
     startVoiceAssistant: 'Start Voice Assistant',
@@ -234,6 +236,7 @@ class AppStrings {
     quickPromptDetectCurrency: 'Detect currency',
     quickPromptWhatsAround: "What's around me?",
     quickPromptOpenCamera: 'Open camera',
+    quickPromptCallContact: 'Call contact',
     liveAnalysis: 'Live Analysis',
     aiAnalysisTitle: 'AI Analysis',
     capture: 'Camera',
@@ -281,9 +284,9 @@ class AppStrings {
     locale: Locale('hi'),
     appTitle: 'VisionMate 2.0',
     appTagline: 'सीमाओं से परे देखें • स्वतंत्र जीवन जिएं',
-    greetingPrefix: 'नमस्ते योगेश 👋',
+    greetingPrefix: 'नमस्ते 👋',
     helpPrompt: 'आज मैं आपकी क्या सहायता करूँ?',
-    userGreetingName: 'योगेश',
+    userGreetingName: '',
     splashTapToStart: 'शुरू करने के लिए टैप करें',
     splashVoiceGuide: 'आगे बढ़ने के लिए दो बार टैप करें (आवाज आपका मार्गदर्शन करेगी)',
     startVoiceAssistant: 'वॉइस सहायक शुरू करें',
@@ -318,6 +321,7 @@ class AppStrings {
     quickPromptDetectCurrency: 'मुद्रा पहचानें',
     quickPromptWhatsAround: 'मेरे आसपास क्या है?',
     quickPromptOpenCamera: 'कैमरा खोलें',
+    quickPromptCallContact: 'संपर्क को कॉल करें',
     liveAnalysis: 'लाइव विश्लेषण',
     aiAnalysisTitle: 'एआई विश्लेषण',
     capture: 'कैमरा',
@@ -367,9 +371,9 @@ class AppStrings {
     locale: Locale('mr'),
     appTitle: 'VisionMate 2.0',
     appTagline: 'मर्यादांपलीकडे पहा • स्वावलंबी जगा',
-    greetingPrefix: 'नमस्कार योगेश 👋',
+    greetingPrefix: 'नमस्कार 👋',
     helpPrompt: 'आज मी तुम्हाला कशी मदत करू?',
-    userGreetingName: 'योगेश',
+    userGreetingName: '',
     splashTapToStart: 'सुरू करण्यासाठी टॅप करा',
     splashVoiceGuide: 'पुढे जाण्यासाठी दोनदा टॅप करा (आवाज मार्गदर्शन करेल)',
     startVoiceAssistant: 'व्हॉइस असिस्टंट सुरू करा',
@@ -404,6 +408,7 @@ class AppStrings {
     quickPromptDetectCurrency: 'चलन ओळखा',
     quickPromptWhatsAround: 'माझ्या आजूबाजूला काय आहे?',
     quickPromptOpenCamera: 'कॅमेरा उघडा',
+    quickPromptCallContact: 'संपर्काला कॉल करा',
     liveAnalysis: 'थेट विश्लेषण',
     aiAnalysisTitle: 'एआय विश्लेषण',
     capture: 'कॅमेरा',

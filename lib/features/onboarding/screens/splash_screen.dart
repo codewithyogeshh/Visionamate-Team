@@ -44,23 +44,41 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   Future<void> _checkForUpdate() async {
     final updateService = ref.read(inAppUpdateServiceProvider);
-    if (updateService.isDismissed(updateService.currentVersion)) return;
+    final update = await updateService.checkForUpdate();
+    if (update == null || !mounted) return;
+    if (updateService.isDismissed(update.version)) return;
 
-    final hasUpdate = await updateService.checkForUpdate();
-    if (!hasUpdate || !mounted) return;
+    final lang = ref.read(preferencesServiceProvider).language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+    final title = isMr
+        ? 'नवीन अपडेट उपलब्ध'
+        : (isHi ? 'नया अपडेट उपलब्ध है' : 'Update Available');
+    final message = isMr
+        ? 'VisionMate ची नवीन आवृत्ती ${update.version} उपलब्ध आहे. अपडेट करण्यासाठी अपडेट दाबा.'
+        : (isHi
+            ? 'VisionMate का नया वर्शन ${update.version} उपलब्ध है। अपडेट करने के लिए अपडेट दबाइए।'
+            : 'A new version ${update.version} of VisionMate is available. Tap Update to download it.');
+    final confirmLabel = isMr
+        ? 'अपडेट करा'
+        : (isHi ? 'अपडेट करें' : 'Update');
+    final cancelLabel = isMr ? 'नंतर' : (isHi ? 'बाद में' : 'Later');
+
+    ref.read(unifiedVoiceControllerProvider).speak('$title. $message');
 
     final shouldUpdate = await AccessibleConfirmationDialog.show(
       context,
-      title: 'Update Available',
-      message: 'A new version of VisionMate is available. Please update to continue using the app.',
-      confirmLabel: 'Update',
-      cancelLabel: 'Later',
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
     );
 
+    if (!mounted) return;
     if (shouldUpdate == true) {
       await updateService.openUpdateUrl();
     } else {
-      await updateService.dismissVersion(updateService.currentVersion);
+      await updateService.dismissVersion(update.version);
     }
   }
 

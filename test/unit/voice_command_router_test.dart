@@ -77,6 +77,34 @@ void main() {
       expect(lowConfCmd.confirmationPrompt, contains('speech was unclear'));
     });
 
+    test('Correctly maps call contact intent in English and Marathi', () {
+      final cmdEn = VoiceCommandRouter.parse('Call Rahul Sharma');
+      expect(cmdEn.actionType, equals(VoiceActionType.callContact));
+      expect(cmdEn.argument, equals('Rahul Sharma'));
+
+      final cmdNum = VoiceCommandRouter.parse('Dial 9876543210');
+      expect(cmdNum.actionType, equals(VoiceActionType.callContact));
+      expect(cmdNum.argument, equals('9876543210'));
+
+      final cmdMr = VoiceCommandRouter.parse('राम ला कॉल करा');
+      expect(cmdMr.actionType, equals(VoiceActionType.callContact));
+      expect(cmdMr.argument, equals('राम'));
+    });
+
+    test('Maps message commands and keeps contact name with message body', () {
+      final cmdEn = VoiceCommandRouter.parse('Message Rahul hello how are you');
+      expect(cmdEn.actionType, equals(VoiceActionType.sendMessage));
+      expect(cmdEn.argument, equals('Rahul hello how are you'));
+
+      final cmdSay = VoiceCommandRouter.parse('Send SMS to Rahul saying I am coming');
+      expect(cmdSay.actionType, equals(VoiceActionType.sendMessage));
+      expect(cmdSay.argument, equals('Rahul saying I am coming'));
+
+      final cmdMr = VoiceCommandRouter.parse('राम ला मेसेज करा मी उद्या येतो');
+      expect(cmdMr.actionType, equals(VoiceActionType.sendMessage));
+      expect(cmdMr.argument, equals('राम मी उद्या येतो'));
+    });
+
     test('Handles stop and repeat instructions', () {
       final cmdStop = VoiceCommandRouter.parse('Stop speaking');
       expect(cmdStop.actionType, equals(VoiceActionType.stopSpeaking));

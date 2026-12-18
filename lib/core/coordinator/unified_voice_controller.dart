@@ -54,6 +54,10 @@ class UnifiedVoiceController extends ChangeNotifier {
   final HapticService hapticService;
   final AiVoiceService? aiVoiceService;
 
+  /// Returns the current app language code ('en', 'hi', 'mr').
+  /// Used so speech recognition listens in the language chosen in Settings.
+  final String Function()? languageProvider;
+
   VoiceSessionSnapshot _snapshot = const VoiceSessionSnapshot(state: VoiceSessionState.idle);
   VoiceSessionSnapshot get snapshot => _snapshot;
 
@@ -72,6 +76,7 @@ class UnifiedVoiceController extends ChangeNotifier {
     required this.speechService,
     required this.hapticService,
     this.aiVoiceService,
+    this.languageProvider,
   }) {
     _initSubscriptions();
   }
@@ -120,8 +125,9 @@ class UnifiedVoiceController extends ChangeNotifier {
 
     _updateState(VoiceSessionState.listening, transcript: '', confidence: 0.0);
 
-    // 3. Begin STT capture
+    // 3. Begin STT capture in the language selected in Settings
     await speechService.startListening(
+      localeId: _speechLocaleId(),
       onResult: (data) async {
         _updateState(
           data.isFinal ? VoiceSessionState.processing : VoiceSessionState.listening,
@@ -134,6 +140,14 @@ class UnifiedVoiceController extends ChangeNotifier {
         }
       },
     );
+  }
+
+  /// Maps the app language code to a speech recognition locale.
+  String _speechLocaleId() {
+    final code = (languageProvider?.call() ?? 'en').toLowerCase();
+    if (code.startsWith('hi')) return 'hi-IN';
+    if (code.startsWith('mr')) return 'mr-IN';
+    return 'en-US';
   }
 
   Future<void> _processRecognizedWords(String words, double confidence) async {

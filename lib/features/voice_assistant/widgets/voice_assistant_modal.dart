@@ -5,8 +5,10 @@ import '../../../app/localization/app_localizations.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/accessibility_tokens.dart';
 import '../../../app/theme/app_colors.dart';
+import '../../../core/audio/tts_service.dart';
 import '../../../core/coordinator/unified_voice_controller.dart';
 import '../../../core/haptics/haptic_patterns.dart';
+import '../../../core/speech/contact_call_service.dart';
 import '../../../core/speech/voice_command_router.dart';
 
 class VoiceAssistantModal extends ConsumerStatefulWidget {
@@ -25,10 +27,20 @@ class VoiceAssistantModal extends ConsumerStatefulWidget {
   ConsumerState<VoiceAssistantModal> createState() => _VoiceAssistantModalState();
 }
 
+/// Contacts waiting for a spoken yes/no answer when more than one matches.
+class _PendingChoice {
+  final List<ContactMatch> matches;
+  final String? message;
+
+  const _PendingChoice({required this.matches, this.message});
+}
+
 class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
   final TextEditingController _textController = TextEditingController();
 
   final List<Map<String, String>> _conversationHistory = [];
+
+  _PendingChoice? _pendingChoice;
 
   @override
   void initState() {
@@ -44,6 +56,11 @@ class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
     if (!mounted) return;
 
     final haptics = ref.read(hapticServiceProvider);
+
+    if (_pendingChoice != null) {
+      _handleCallConfirmation(command.rawSpokenText);
+      return;
+    }
 
     switch (command.actionType) {
       case VoiceActionType.describeSurroundings:
@@ -81,6 +98,14 @@ class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
         Navigator.of(context).pop();
         context.push('/navigation', extra: command.argument);
         break;
+      case VoiceActionType.callContact:
+        haptics.trigger(HapticPattern.actionSuccess);
+        _handleCallContact(command.argument ?? '');
+        break;
+      case VoiceActionType.sendMessage:
+        haptics.trigger(HapticPattern.actionSuccess);
+        _handleSendMessage(command.argument ?? '');
+        break;
       case VoiceActionType.emergencySos:
         haptics.trigger(HapticPattern.hazardDetected);
         Navigator.of(context).pop();
@@ -99,7 +124,7 @@ class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
         break;
       case VoiceActionType.help:
         ref.read(unifiedVoiceControllerProvider).speak(
-              'You can say: Describe surroundings, Read text, Identify currency, Navigate to a place, or Emergency.',
+              'You can say: Describe surroundings, Read text, Identify currency, Navigate to a place, Call a contact name, Send message to a contact name and message, or Emergency.',
             );
         break;
       case VoiceActionType.wake:
@@ -115,6 +140,382 @@ class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
           _handleGeneralQuery(query);
         }
         break;
+    }
+  }
+
+  Future<void> _handleCallContact(String target) async {
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    final prefs = ref.read(preferencesServiceProvider);
+    final callService = ref.read(contactCallServiceProvider);
+    final lang = prefs.language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+
+    final query = target.trim();
+    if (query.isEmpty) {
+      await voice.speak(
+        isMr
+            ? 'कोणाला कॉल करायचा? मला नाव सांगा.'
+            : (isHi ? 'किसे कॉल करना है? मुझे नाम बताइए।' : 'Who should I call? Please say a name.'),
+      );
+      return;
+    }
+
+    String? phone;
+    String displayName = query;
+
+    // 1. Direct phone number spoken in the command
+    final digits = query.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+    if (RegExp(r'^\+?\d{5,15}$').hasMatch(digits)) {
+      phone = digits;
+    }
+
+    // 2. Saved emergency contact
+    if (phone == null) {
+      final emergencyName = prefs.emergencyContactName?.trim() ?? '';
+      final emergencyPhone = prefs.emergencyContactPhone?.trim() ?? '';
+      if (emergencyName.isNotEmpty &&
+          emergencyPhone.isNotEmpty &&
+          emergencyName.toLowerCase() == query.toLowerCase()) {
+        phone = emergencyPhone;
+        displayName = emergencyName;
+      }
+    }
+
+    // 3. Device contacts lookup by exact name
+    if (phone == null) {
+      final matches = await callService.findContactsByName(query);
+
+      if (matches.isEmpty) {
+        await voice.speak(
+          isMr
+              ? '$query या नावाचा संपर्क सापडला नाही. कृपया नाव किंवा नंबर पुन्हा सांगा.'
+              : (isHi
+                  ? '$query नाम का संपर्क नहीं मिला। कृपया नाम या नंबर फिर से बताइए।'
+                  : 'I could not find a contact named $query. Please say the name or number again.'),
+        );
+        return;
+      }
+
+      if (matches.length > 1) {
+        _pendingChoice = _PendingChoice(matches: matches);
+        await _speakThenListen(_buildMultipleContactsPrompt(matches, isMr, isHi));
+        return;
+      }
+
+      phone = matches.first.phone;
+      displayName = matches.first.name;
+    }
+
+    await _dialContact(phone, displayName);
+  }
+
+  /// Says the matching contacts and asks for a spoken yes/no answer.
+  String _buildMultipleContactsPrompt(
+    List<ContactMatch> matches,
+    bool isMr,
+    bool isHi,
+  ) {
+    final shown = matches.take(3).toList();
+    final moreCount = matches.length - shown.length;
+    final options = <String>[];
+    for (var i = 0; i < shown.length; i++) {
+      options.add('${i + 1}. ${shown[i].name}, ${shown[i].phone}');
+    }
+    final optionsText = options.join('. ');
+    final moreMr = moreCount > 0 ? ' आणखी $moreCount संपर्क आहेत.' : '';
+    final moreHi = moreCount > 0 ? ' और $moreCount संपर्क हैं।' : '';
+    final moreEn = moreCount > 0 ? ' And $moreCount more.' : '';
+
+    final isMessage = _pendingChoice?.message != null;
+    if (isMr) {
+      return 'एकापेक्षा जास्त संपर्क सापडले. $optionsText.$moreMr '
+          'पहिल्या संपर्काला ${isMessage ? 'मेसेज पाठवायचा' : 'कॉल करायचा'} असेल तर हो म्हणा. रद्द करण्यासाठी नाही म्हणा.';
+    }
+    if (isHi) {
+      return 'एक से ज़्यादा संपर्क मिले। $optionsText।$moreHi '
+          'पहले संपर्क को ${isMessage ? 'मैसेज भेजने' : 'कॉल करने'} के लिए हाँ कहिए। रद्द करने के लिए ना कहिए।';
+    }
+    return 'I found ${matches.length} contacts with that name. $optionsText.$moreEn '
+        'Say yes to ${isMessage ? 'send the message to' : 'call'} the first contact, or say no to cancel.';
+  }
+
+  /// Speaks [text] fully, then starts listening for the answer.
+  Future<void> _speakThenListen(String text) async {
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    await voice.speak(text);
+    if (voice.ttsService.state == TtsState.speaking) {
+      try {
+        await voice.ttsService.stateStream
+            .firstWhere(
+              (state) =>
+                  state == TtsState.idle ||
+                  state == TtsState.stopped ||
+                  state == TtsState.error,
+            )
+            .timeout(const Duration(seconds: 12));
+      } catch (_) {
+        // Continue to listen even if the TTS state event is missing.
+      }
+    }
+    if (!mounted || _pendingChoice == null) return;
+    await voice.startListening();
+  }
+
+  bool _hasAnyWord(String text, List<String> latin, List<String> devanagari) {
+    final lower = text.toLowerCase();
+    final words = lower
+        .split(RegExp(r"[^a-z']+"))
+        .where((word) => word.isNotEmpty)
+        .toSet();
+    if (latin.any(words.contains)) return true;
+    return devanagari.any(lower.contains);
+  }
+
+  Future<void> _handleCallConfirmation(String response) async {
+    final pending = _pendingChoice;
+    if (pending == null || pending.matches.isEmpty) return;
+
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    final lang = ref.read(preferencesServiceProvider).language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+    final isMessage = pending.message != null;
+    final text = response.trim();
+
+    final isNo = _hasAnyWord(
+      text,
+      const ['no', 'nope', 'cancel', 'stop', "don't", 'dont', 'not'],
+      const ['नाही', 'नको', 'नहीं', 'रद्द', 'थांब', 'मत करो'],
+    );
+    if (isNo) {
+      _pendingChoice = null;
+      await voice.speak(
+        isMessage
+            ? (isMr
+                ? 'मेसेज रद्द केला.'
+                : (isHi ? 'मैसेज रद्द कर दिया।' : 'Message cancelled.'))
+            : (isMr
+                ? 'कॉल रद्द केला.'
+                : (isHi ? 'कॉल रद्द कर दिया।' : 'Call cancelled.')),
+      );
+      return;
+    }
+
+    final isYes = _hasAnyWord(
+      text,
+      const ['yes', 'yeah', 'yep', 'ok', 'okay', 'confirm', 'sure', 'call', 'dial', 'send'],
+      const ['हो', 'हाँ', 'हां', 'करा', 'करो', 'कॉल', 'ठीक', 'पाठवा', 'भेजो'],
+    );
+    if (!isYes) {
+      await _speakThenListen(
+        isMr
+            ? 'कृपया हो किंवा नाही सांगा.'
+            : (isHi
+                ? 'कृपया हाँ या ना कहिए।'
+                : 'Please say yes or no.'),
+      );
+      return;
+    }
+
+    _pendingChoice = null;
+    final chosen = pending.matches.first;
+    if (isMessage) {
+      await _sendMessageTo(chosen.phone, chosen.name, pending.message!);
+    } else {
+      await _dialContact(chosen.phone, chosen.name);
+    }
+  }
+
+  Future<void> _dialContact(String phone, String displayName) async {
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    final callService = ref.read(contactCallServiceProvider);
+    final lang = ref.read(preferencesServiceProvider).language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+
+    final launched = await callService.placeCall(phone);
+    if (launched) {
+      await voice.speak(
+        isMr
+            ? '$displayName यांना कॉल केला जात आहे.'
+            : (isHi ? '$displayName को कॉल किया जा रहा है।' : 'Calling $displayName now.'),
+      );
+    } else {
+      await voice.speak(
+        isMr
+            ? 'कॉल करता आला नाही. कृपया फोन परवानगी तपासा.'
+            : (isHi
+                ? 'कॉल नहीं हो सका। कृपया फ़ोन की अनुमति जांचें।'
+                : 'Could not start the call. Please check phone permission.'),
+      );
+    }
+  }
+
+  /// Finds contacts for [query] from a phone number, saved emergency contact,
+  /// or the device contacts.
+  Future<List<ContactMatch>> _resolveContacts(String query) async {
+    final prefs = ref.read(preferencesServiceProvider);
+    final callService = ref.read(contactCallServiceProvider);
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const [];
+
+    final digits = trimmed.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+    if (RegExp(r'^\+?\d{5,15}$').hasMatch(digits)) {
+      return [ContactMatch(name: trimmed, phone: digits)];
+    }
+
+    final emergencyName = prefs.emergencyContactName?.trim() ?? '';
+    final emergencyPhone = prefs.emergencyContactPhone?.trim() ?? '';
+    if (emergencyName.isNotEmpty &&
+        emergencyPhone.isNotEmpty &&
+        emergencyName.toLowerCase() == trimmed.toLowerCase()) {
+      return [ContactMatch(name: emergencyName, phone: emergencyPhone)];
+    }
+
+    return callService.findContactsByName(trimmed);
+  }
+
+  Future<void> _handleSendMessage(String rawTarget) async {
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    final lang = ref.read(preferencesServiceProvider).language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+
+    final rest = rawTarget.trim();
+    if (rest.isEmpty) {
+      await voice.speak(
+        isMr
+            ? 'कोणाला मेसेज पाठवायचा? उदा. मेसेज राम मी उद्या येतो.'
+            : (isHi
+                ? 'किसे मैसेज भेजना है? उदा. मैसेज राम मैं आ रहा हूँ।'
+                : 'Who should I message? For example, message Rahul I am coming.'),
+      );
+      return;
+    }
+
+    String? body;
+    List<ContactMatch>? matches;
+    String? notFoundName;
+
+    // 1. Clear separators such as "saying", "that", ":", ",".
+    final separators = <RegExp>[
+      RegExp(r'\s+saying\s+', caseSensitive: false),
+      RegExp(r'\s+that\s+', caseSensitive: false),
+      RegExp(r'\s*:\s*'),
+      RegExp(r',\s*'),
+    ];
+    for (final separator in separators) {
+      final match = separator.firstMatch(rest);
+      if (match == null || match.start == 0 || match.end >= rest.length) continue;
+      final namePart = rest.substring(0, match.start).trim();
+      final bodyPart = rest.substring(match.end).trim();
+      if (namePart.isEmpty || bodyPart.isEmpty) continue;
+      final found = await _resolveContacts(namePart);
+      if (found.isNotEmpty) {
+        matches = found;
+        body = bodyPart;
+        break;
+      }
+    }
+
+    // 2. Split name and body by trying contact name prefixes (longest first).
+    if (matches == null) {
+      final words = rest.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+      final maxWords = words.length < 5 ? words.length : 5;
+      for (var count = maxWords; count >= 1; count--) {
+        final candidateName = words.take(count).join(' ');
+        final found = await _resolveContacts(candidateName);
+        if (found.isNotEmpty) {
+          matches = found;
+          body = words.skip(count).join(' ').trim();
+          break;
+        }
+        if (count == 1) notFoundName = candidateName;
+      }
+    }
+
+    if (matches == null || matches.isEmpty) {
+      final name = notFoundName ?? rest;
+      await voice.speak(
+        isMr
+            ? '$name या नावाचा संपर्क सापडला नाही.'
+            : (isHi
+                ? '$name नाम का संपर्क नहीं मिला।'
+                : 'I could not find a contact named $name.'),
+      );
+      return;
+    }
+
+    final messageBody = body ?? '';
+    if (messageBody.trim().isEmpty) {
+      await voice.speak(
+        isMr
+            ? 'काय मेसेज पाठवायचा? संपर्काचे नाव आणि मेसेज पुन्हा सांगा.'
+            : (isHi
+                ? 'क्या मैसेज भेजना है? नाम और मैसेज फिर से बताइए।'
+                : 'What message should I send? Please say the name and the message again.'),
+      );
+      return;
+    }
+
+    if (matches.length > 1) {
+      _pendingChoice = _PendingChoice(matches: matches, message: messageBody);
+      await _speakThenListen(_buildMultipleContactsPrompt(matches, isMr, isHi));
+      return;
+    }
+
+    await _sendMessageTo(matches.first.phone, matches.first.name, messageBody);
+  }
+
+  Future<void> _sendMessageTo(
+    String phone,
+    String displayName,
+    String message,
+  ) async {
+    final voice = ref.read(unifiedVoiceControllerProvider);
+    final callService = ref.read(contactCallServiceProvider);
+    final lang = ref.read(preferencesServiceProvider).language;
+    final isMr = lang.startsWith('mr');
+    final isHi = lang.startsWith('hi');
+
+    final sent = await callService.sendMessage(phone, message);
+    if (sent) {
+      await voice.speak(
+        isMr
+            ? '$displayName यांना मेसेज पाठवला: $message'
+            : (isHi
+                ? '$displayName को मैसेज भेजा: $message'
+                : 'Message sent to $displayName: $message'),
+      );
+    } else {
+      // Direct send failed or SMS permission denied: open the SMS app with
+      // the message already typed so the user can send it.
+      final opened = await callService.openSmsApp(phone, message);
+      if (opened) {
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+        await voice.speak(
+          isMr
+              ? 'SMS पाठवता आला नाही. SMS app मध्ये $displayName यांचा मेसेज भरून उघडला आहे. पाठवा बटण दाबा.'
+              : (isHi
+                  ? 'SMS नहीं भेजा जा सका। SMS app में $displayName का मैसेज भरकर खोला है। भेजें दबाइए।'
+                  : 'Could not send the SMS directly. I opened the SMS app with the message to $displayName filled in. Tap send.'),
+        );
+      } else {
+        await voice.speak(
+          isMr
+              ? 'मेसेज पाठवता आला नाही आणि SMS app उघडता आला नाही.'
+              : (isHi
+                  ? 'मैसेज नहीं भेजा जा सका और SMS app नहीं खुल सका।'
+                  : 'Could not send the message or open the SMS app.'),
+        );
+      }
     }
   }
 
@@ -301,7 +702,7 @@ class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
                           const Padding(
                             padding: EdgeInsets.symmetric(horizontal: 24),
                             child: Text(
-                              'Speak commands like "Describe surroundings", "Read text", or "Identify currency".',
+                              'Speak commands like "Describe surroundings", "Read text", "Identify currency", "Call Rahul", or "Message Rahul I am coming".',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.white60,
@@ -459,6 +860,17 @@ class _VoiceAssistantModalState extends ConsumerState<VoiceAssistantModal> {
                       haptics.trigger(HapticPattern.lightTap);
                       Navigator.pop(context);
                       context.push('/scene');
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.phone_in_talk_rounded,
+                    label: strings.quickPromptCallContact,
+                    onTap: () {
+                      haptics.trigger(HapticPattern.lightTap);
+                      if (!isListening) {
+                        voiceController.startListening();
+                      }
                     },
                   ),
                 ],
