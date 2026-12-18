@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:visionmate/app/providers.dart';
@@ -8,11 +9,13 @@ import 'package:visionmate/core/audio/tts_service.dart';
 import 'package:visionmate/core/haptics/haptic_patterns.dart';
 import 'package:visionmate/core/haptics/haptic_service.dart';
 import 'package:visionmate/core/speech/speech_service.dart';
+import 'package:visionmate/core/storage/preferences_service.dart';
 import 'package:visionmate/features/onboarding/screens/onboarding_screen.dart';
 
 void main() {
   group('First-run Setup Screen Widget Tests', () {
     late SharedPreferences prefs;
+    late PreferencesService service;
     late MockTtsService mockTts;
     late MockSpeechService mockSpeech;
     late MockHapticService mockHaptics;
@@ -31,7 +34,9 @@ void main() {
         'vm_haptics_enabled': true,
         'vm_speech_rate': 0.5,
       });
+      FlutterSecureStorage.setMockInitialValues({});
       prefs = await SharedPreferences.getInstance();
+      service = await PreferencesService.create(prefs);
       mockTts = MockTtsService();
       mockSpeech = MockSpeechService();
       mockHaptics = MockHapticService();
@@ -71,6 +76,7 @@ void main() {
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
+            preferencesServiceProvider.overrideWithValue(service),
             ttsServiceProvider.overrideWithValue(mockTts),
             speechServiceProvider.overrideWithValue(mockSpeech),
             hapticServiceProvider.overrideWithValue(mockHaptics),
@@ -95,7 +101,7 @@ void main() {
       await tester.tap(find.text('मराठी'));
       await tester.pumpAndSettle();
 
-      expect(prefs.language, 'mr');
+      expect(service.language, 'mr');
       expect(find.text('भाषा निवडा'), findsOneWidget);
       expect(find.text('पायरी 1 / 4'), findsOneWidget);
       expect(
@@ -174,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(verifiedKey, 'AIza-test-key');
-      expect(prefs.geminiApiKey, 'AIza-test-key');
+      expect(service.geminiApiKey, 'AIza-test-key');
       expect(find.text('Key checked. AI is ready.'), findsOneWidget);
       expect(
         mockHaptics.triggeredPatterns,
@@ -188,7 +194,7 @@ void main() {
       await tester.tap(find.text('Start VisionMate'));
       await tester.pumpAndSettle();
 
-      expect(prefs.isOnboardingCompleted, isTrue);
+      expect(service.isOnboardingCompleted, isTrue);
       expect(find.text('Dashboard Home'), findsOneWidget);
     });
 
@@ -207,8 +213,8 @@ void main() {
 
       await tester.tap(find.text('Start VisionMate'));
       await tester.pumpAndSettle();
-      expect(prefs.isOnboardingCompleted, isTrue);
-      expect(prefs.geminiApiKey, isEmpty);
+      expect(service.isOnboardingCompleted, isTrue);
+      expect(service.geminiApiKey, isEmpty);
       expect(find.text('Dashboard Home'), findsOneWidget);
     });
   });
