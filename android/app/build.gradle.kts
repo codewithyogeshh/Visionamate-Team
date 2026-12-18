@@ -23,9 +23,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            // Fixed release key committed to the repo so every build has the same
+            // signature. A new key per build makes updates impossible to install.
+            storeFile = file("visionmate-release.p12")
+            storeType = "PKCS12"
+            storePassword = "visionmate2026"
+            keyAlias = "visionmate"
+            keyPassword = "visionmate2026"
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
