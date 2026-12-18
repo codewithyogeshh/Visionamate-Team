@@ -70,7 +70,7 @@ flutter pub get
 # 2. Run static analysis (0 errors, 0 warnings)
 dart analyze
 
-# 3. Run automated test suite (86 unit & widget tests)
+# 3. Run automated test suite (91 unit & widget tests)
 flutter test
 
 # 4. Launch app on connected device / emulator
@@ -81,4 +81,4 @@ flutter run
 
 ## 🧪 Automated Tests
 
-The test suite has **86 unit & widget tests** in `test/`. CI runs them with `flutter test` on every pull request.
+The test suite has **91 unit & widget tests** in `test/`. CI runs them with `flutter test` on every pull request.
