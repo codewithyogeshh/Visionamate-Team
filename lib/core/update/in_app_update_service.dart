@@ -171,8 +171,19 @@ class InAppUpdateService {
     final url = updateUrl;
     if (url.isEmpty) return;
     final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
+    try {
+      if (await canLaunchUrl(uri)) {
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+      }
+    } catch (e) {
+      debugPrint('[InAppUpdateService] canLaunchUrl error: $e');
+    }
+    // On Android 11+ canLaunchUrl can fail without a matching <queries> entry.
+    // Try to open the link directly anyway.
+    try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('[InAppUpdateService] launchUrl error: $e');
     }
   }
 }
