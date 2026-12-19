@@ -60,7 +60,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   void _onStartPressed() {
     final haptics = ref.read(hapticServiceProvider);
     haptics.trigger(HapticPattern.actionSuccess);
-    context.go('/');
+    // First launch: open the spoken setup (language, permissions, AI key).
+    final prefs = ref.read(preferencesServiceProvider);
+    context.go(prefs.isOnboardingCompleted ? '/' : '/onboarding');
   }
 
   @override

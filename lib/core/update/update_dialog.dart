@@ -73,6 +73,60 @@ Future<void> _downloadAndInstall({
   final voice = ref.read(unifiedVoiceControllerProvider);
   final updateService = ref.read(inAppUpdateServiceProvider);
 
+  final okLabel = isMr ? 'ठीक आहे' : (isHi ? 'ठीक है' : 'OK');
+  final noInternetTitle = isMr
+      ? 'इंटरनेट नाही'
+      : (isHi ? 'इंटरनेट नहीं है' : 'No internet');
+  final noInternetMessage = isMr
+      ? 'इंटरनेट कनेक्शन नाही. इंटरनेट चालू करा आणि पुन्हा प्रयत्न करा.'
+      : (isHi
+          ? 'इंटरनेट कनेक्शन नहीं है। इंटरनेट चालू करें और फिर कोशिश करें।'
+          : 'No internet connection. Turn on internet and try again.');
+  final noSpaceTitle = isMr
+      ? 'जागा कमी आहे'
+      : (isHi ? 'जगह कम है' : 'Not enough space');
+  final noSpaceMessage = isMr
+      ? 'फोनमध्ये पुरेशी जागा नाही. थोडी जागा मोकळी करा आणि पुन्हा प्रयत्न करा.'
+      : (isHi
+          ? 'फोन में पर्याप्त जगह नहीं है। थोड़ी जगह खाली करें और फिर कोशिश करें।'
+          : 'Not enough free space on the phone. Free some space and try again.');
+  final checksumTitle = isMr
+      ? 'फाइल तपासणी पूर्ण झाली नाही'
+      : (isHi ? 'फ़ाइल जाँच पूरी नहीं हुई' : 'File check failed');
+  final checksumMessage = isMr
+      ? 'डाउनलोड केलेली फाइल तपासता आली नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'
+      : (isHi
+          ? 'डाउनलोड की गई फ़ाइल की जाँच नहीं हो सकी। ब्राउज़र में डाउनलोड खुल रहा है।'
+          : 'The downloaded file could not be verified. Opening the download in the browser.');
+
+  // Check internet before starting the download.
+  final online = await updateService.hasInternet();
+  if (!context.mounted) return;
+  if (!online) {
+    voice.speak(noInternetMessage);
+    await _showInfoDialog(
+      context,
+      title: noInternetTitle,
+      message: noInternetMessage,
+      okLabel: okLabel,
+    );
+    return;
+  }
+
+  // Check free space before starting the download.
+  final enoughSpace = await updateService.hasEnoughSpace(update);
+  if (!context.mounted) return;
+  if (!enoughSpace) {
+    voice.speak(noSpaceMessage);
+    await _showInfoDialog(
+      context,
+      title: noSpaceTitle,
+      message: noSpaceMessage,
+      okLabel: okLabel,
+    );
+    return;
+  }
+
   voice.speak(
     isMr
         ? 'डाउनलोड सुरू होत आहे. कृपया थोडी वाट पाहा.'
@@ -82,6 +136,12 @@ Future<void> _downloadAndInstall({
   );
 
   final notifier = ValueNotifier<double?>(null);
+  final cancelling = ValueNotifier<bool>(false);
+  final cancelToken = UpdateCancelToken();
+  final stopLabel = isMr ? 'थांबवा' : (isHi ? 'रोकें' : 'Cancel');
+  final stoppingLabel = isMr
+      ? 'थांबवत आहे...'
+      : (isHi ? 'रोक रहे हैं...' : 'Stopping...');
 
   if (context.mounted) {
     showDialog<void>(
@@ -123,6 +183,23 @@ Future<void> _downloadAndInstall({
             );
           },
         ),
+        actions: [
+          ValueListenableBuilder<bool>(
+            valueListenable: cancelling,
+            builder: (ctx, isCancelling, _) => TextButton(
+              onPressed: isCancelling
+                  ? null
+                  : () {
+                      cancelling.value = true;
+                      cancelToken.cancel();
+                    },
+              child: Text(
+                isCancelling ? stoppingLabel : stopLabel,
+                style: const TextStyle(color: AppColors.primaryCyan),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -130,6 +207,7 @@ Future<void> _downloadAndInstall({
   final result = await updateService.downloadAndInstall(
     update,
     onProgress: (value) => notifier.value = value,
+    cancelToken: cancelToken,
   );
 
   if (context.mounted) {
@@ -144,6 +222,61 @@ Future<void> _downloadAndInstall({
               ? 'डाउनलोड पूर्ण हुआ। इंस्टॉल स्क्रीन खुली है। इंस्टॉल दबाइए।'
               : 'Download complete. Install screen is open. Tap Install.'),
     );
+    return;
+  }
+
+  if (result == 'cancelled') {
+    voice.speak(
+      isMr
+          ? 'डाउनलोड थांबवले.'
+          : (isHi ? 'डाउनलोड रोक दिया गया।' : 'Download stopped.'),
+    );
+    return;
+  }
+
+  if (result == 'no_internet') {
+    voice.speak(noInternetMessage);
+    if (context.mounted) {
+      await _showInfoDialog(
+        context,
+        title: noInternetTitle,
+        message: noInternetMessage,
+        okLabel: okLabel,
+      );
+    }
+    return;
+  }
+
+  if (result == 'no_space') {
+    voice.speak(noSpaceMessage);
+    if (context.mounted) {
+      await _showInfoDialog(
+        context,
+        title: noSpaceTitle,
+        message: noSpaceMessage,
+        okLabel: okLabel,
+      );
+    }
+    return;
+  }
+
+  if (result == 'checksum_failed' || result == 'checksum_missing') {
+    voice.speak(
+      isMr
+          ? 'फाइल तपासणी पूर्ण झाली नाही. ब्राउझरमध्ये डाउनलोड उघडत आहे.'
+          : (isHi
+              ? 'फ़ाइल जांच पूरी नहीं हुई। ब्राउज़र में डाउनलोड खोल रहे हैं।'
+              : 'File check did not pass. Opening download in browser.'),
+    );
+    if (context.mounted) {
+      await _showInfoDialog(
+        context,
+        title: checksumTitle,
+        message: checksumMessage,
+        okLabel: okLabel,
+      );
+    }
+    await updateService.openUrl(update.downloadUrl);
     return;
   }
 
@@ -179,7 +312,7 @@ Future<void> _downloadAndInstall({
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(
-                isMr ? 'ठीक आहे' : (isHi ? 'ठीक है' : 'OK'),
+                okLabel,
                 style: const TextStyle(color: AppColors.primaryCyan),
               ),
             ),
@@ -199,4 +332,36 @@ Future<void> _downloadAndInstall({
             : 'Direct install did not work. Opening download in browser.'),
   );
   await updateService.openUrl(update.downloadUrl);
+}
+
+Future<void> _showInfoDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String okLabel,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.surfaceDark,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        title,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+      ),
+      content: Text(
+        message,
+        style: const TextStyle(color: AppColors.textPrimaryDark),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(
+            okLabel,
+            style: const TextStyle(color: AppColors.primaryCyan),
+          ),
+        ),
+      ],
+    ),
+  );
 }

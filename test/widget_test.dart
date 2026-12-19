@@ -18,6 +18,7 @@ void main() {
       'vm_language': 'en',
       'vm_haptics_enabled': true,
       'vm_speech_rate': 0.5,
+      'vm_onboarding_done': true,
     });
     final prefs = await SharedPreferences.getInstance();
 

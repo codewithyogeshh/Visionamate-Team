@@ -6,6 +6,7 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
+import android.os.StatFs
 import android.telephony.SmsManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -146,6 +147,13 @@ class MainActivity : FlutterActivity() {
                     }
                 } catch (e: Exception) {
                     result.success("failed")
+                }
+            } else if (call.method == "getFreeSpace") {
+                try {
+                    val stat = StatFs(filesDir.path)
+                    result.success(stat.availableBytes)
+                } catch (e: Exception) {
+                    result.success(null)
                 }
             } else if (call.method == "getAbi") {
                 try {

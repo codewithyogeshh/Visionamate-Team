@@ -100,7 +100,9 @@ jobs:
           cp "$OUT/app-arm64-v8a-release.apk" "visionmate-${VERSION}-arm64-v8a.apk"
           cp "$OUT/app-armeabi-v7a-release.apk" "visionmate-${VERSION}-armeabi-v7a.apk"
           cp "$OUT/app-x86_64-release.apk" "visionmate-${VERSION}-x86_64.apk"
+          sha256sum visionmate-*.apk > SHA256SUMS.txt
           ls -lh visionmate-*.apk
+          cat SHA256SUMS.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -113,7 +115,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: visionmate-*.apk
+          files: |
+            visionmate-*.apk
+            SHA256SUMS.txt
           generate_release_notes: true
           draft: false
           prerelease: false
@@ -129,7 +133,9 @@ jobs:
           body: |
             Automated build from the latest commit on `main`.
             Commit: ${{ github.sha }}
-          files: visionmate-*.apk
+          files: |
+            visionmate-*.apk
+            SHA256SUMS.txt
           draft: false
           prerelease: true
         env:
